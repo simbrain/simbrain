@@ -196,6 +196,31 @@ class DataSetPanel(
 
 
 /**
+ * Why training on these tables cannot start, or null when each set has as many input rows as target rows.
+ */
+fun rowCountMismatch(training: DataSetPanel, testing: DataSetPanel): String? {
+    val trainingInputs = training.inputDataFrame.rowCount
+    val trainingTargets = training.targetDataFrame.rowCount
+    val testingInputs = testing.inputDataFrame.rowCount
+    val testingTargets = testing.targetDataFrame.rowCount
+    val trainingValid = trainingInputs == trainingTargets
+    val testingValid = testingInputs == testingTargets
+    return when {
+        trainingValid && testingValid -> null
+        !trainingValid && !testingValid ->
+            "Cannot train: training data ($trainingInputs inputs, $trainingTargets targets) and testing data " +
+                "($testingInputs inputs, $testingTargets targets) have mismatched row counts. All tables must " +
+                "have matching row counts."
+        !trainingValid ->
+            "Cannot train: training data has $trainingInputs input rows and $trainingTargets target rows. " +
+                "Row counts must match."
+        else ->
+            "Cannot train: testing data has $testingInputs input rows and $testingTargets target rows. " +
+                "Row counts must match."
+    }
+}
+
+/**
  * Generic training dialog for supervised learning.
  */
 context(NetworkPanel)
@@ -220,7 +245,7 @@ fun SupervisedNetwork.getSupervisedTrainingDialog(): StandardDialog {
         val runControls = JPanel()
         runControls.layout = MigLayout("ins 0, gap 0px 8px")
         val trainer = supervisedNetwork.createTrainer(network)
-        val trainerControls = TrainerControls(trainer, supervisedNetwork, this@NetworkPanel)
+        val trainerControls = trainer.createControls(this@NetworkPanel)
 
         suspend fun DataSetPanel.commonApplyAction(selectedRow: Int) {
             with(network) {
@@ -252,17 +277,7 @@ fun SupervisedNetwork.getSupervisedTrainingDialog(): StandardDialog {
 
         // Set up validation callbacks
         fun updateOverallValidation() {
-            val trainingValid = trainingDataSetPanel.inputDataFrame.rowCount == trainingDataSetPanel.targetDataFrame.rowCount
-            val testingValid = testingDataSetPanel.inputDataFrame.rowCount == testingDataSetPanel.targetDataFrame.rowCount
-            
-            trainerControls.updateValidationState(
-                trainingInputRows = trainingDataSetPanel.inputDataFrame.rowCount,
-                trainingTargetRows = trainingDataSetPanel.targetDataFrame.rowCount,
-                testingInputRows = testingDataSetPanel.inputDataFrame.rowCount,
-                testingTargetRows = testingDataSetPanel.targetDataFrame.rowCount,
-                trainingValid = trainingValid,
-                testingValid = testingValid
-            )
+            trainerControls.blockedReason = rowCountMismatch(trainingDataSetPanel, testingDataSetPanel)
         }
         
         trainingDataSetPanel.onRowCountChanged = { _, _ ->

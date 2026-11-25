@@ -30,7 +30,6 @@ import org.simbrain.custom_sims.simulations.nlp.tinyLanguageModelSim
 import org.simbrain.custom_sims.simulations.tinyMNIST
 import org.simbrain.network.NetworkComponent
 import org.simbrain.network.events.TrainerEvents
-import org.simbrain.network.gui.dialogs.CnnTrainerControls
 import org.simbrain.network.gui.dialogs.TrainerControls
 import org.simbrain.network.gui.dialogs.getCnnTrainingDialog
 import org.simbrain.network.gui.dialogs.getSupervisedTrainingDialog
@@ -104,7 +103,7 @@ private suspend fun mlp(component: NetworkComponent, dialog: Boolean): Demo {
             showDialog(trainingDialog)
             val controls = trainingDialog.contentPane.findComponent(TrainerControls::class.java)
                 ?: error("no trainer controls in the dialog")
-            controls.trainer
+            controls.trainer as SupervisedTrainer
         }
     } else {
         SupervisedTrainer(network, bp)
@@ -126,9 +125,9 @@ private suspend fun cnn(component: NetworkComponent, dialog: Boolean): Demo {
         withContext(Dispatchers.Swing) {
             val trainingDialog = with(panel) { cnn.getCnnTrainingDialog() }
             showDialog(trainingDialog)
-            val controls = trainingDialog.contentPane.findComponent(CnnTrainerControls::class.java)
+            val controls = trainingDialog.contentPane.findComponent(TrainerControls::class.java)
                 ?: error("no trainer controls in the dialog")
-            controls.trainer
+            controls.trainer as CnnTrainer
         }
     } else {
         // What the training dialog builds

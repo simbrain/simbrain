@@ -8,7 +8,7 @@ package org.simbrain.util.uisnapshot
 import org.simbrain.network.NetworkComponent
 import org.simbrain.network.core.Network
 import org.simbrain.network.gui.NetworkPanel
-import org.simbrain.network.gui.dialogs.TrainerControls
+import org.simbrain.network.gui.dialogs.createControls
 import org.simbrain.network.subnetworks.BackpropNetwork
 import org.simbrain.network.trainers.SupervisedTrainer
 import java.awt.Component
@@ -31,7 +31,7 @@ class SupervisedTrainerStatsSnapshot : UiSnapshotDef {
 
         lateinit var controls: Component
         SwingUtilities.invokeAndWait {
-            controls = TrainerControls(trainer, bp, panel)
+            controls = trainer.createControls(panel)
         }
         return controls
     }

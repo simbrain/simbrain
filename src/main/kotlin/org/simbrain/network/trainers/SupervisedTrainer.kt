@@ -218,7 +218,12 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
                         TrainerTask.Randomize -> {
                             supervisedNetwork.initWeights()
                             supervisedNetwork.initBiases()
-                            supervisedNetwork.trainerConfig.optimizer.reset()
+                            // New parameters have trained for no iterations: the count, the optimizer (reset
+                            // with the count) and the last results start over
+                            lastTrainingError = 0.0
+                            lastTrainingAccuracy = null
+                            lastTestingAccuracy = null
+                            iteration = 0
                         }
                     }
                     signal.complete(Unit)

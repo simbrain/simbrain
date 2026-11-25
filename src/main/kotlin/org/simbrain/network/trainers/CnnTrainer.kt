@@ -282,6 +282,9 @@ class CnnTrainer(
                         TrainerTask.Stop -> stopTrainingHandler()
                         TrainerTask.Randomize -> {
                             initParameters()
+                            lastTrainingError = 0.0
+                            lastTrainingAccuracy = null
+                            lastTestingAccuracy = null
                             iteration = 0
                         }
                     }

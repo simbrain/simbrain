@@ -23,6 +23,25 @@ class SupervisedTrainerTest {
         }
     }
     
+    @Test
+    fun `randomize starts the run over`() {
+        val trainer = SupervisedTrainer(net, bp)
+        var resets = 0
+        trainer.events.iterationReset.onImmediate { resets++ }
+        runBlocking {
+            repeat(3) { trainer.trainOnce() }
+            assertEquals(3, trainer.iteration)
+            val trained = bp.wmList.first().weights.toArray().flatMap { it.toList() }
+
+            trainer.randomize()
+
+            assertEquals(0, trainer.iteration)
+            assertEquals(0.0, trainer.lastTrainingError)
+            assertEquals(1, resets, "the error plot clears on the reset")
+            assertNotEquals(trained, bp.wmList.first().weights.toArray().flatMap { it.toList() })
+        }
+    }
+
     // StoppingCondition Tests
     
     @Test

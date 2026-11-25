@@ -20,6 +20,7 @@ import org.simbrain.network.tensor.op.*
 import org.simbrain.network.trainers.LeCun
 import org.simbrain.network.trainers.SamplingStrategy
 import org.simbrain.network.trainers.TapeTrainer
+import org.simbrain.network.trainers.TapeTrainerConfig
 import org.simbrain.network.trainers.WeightInitializationStrategy
 import org.simbrain.util.*
 import org.simbrain.util.propertyeditor.EditableObject
@@ -61,15 +62,19 @@ data class TinyLmConfig(
  */
 class TinyLmModel(val config: TinyLmConfig, seed: Long = 42L) {
 
-    private val rng = Random(seed)
+    private var rng = Random(seed)
 
     /** Parameters by stable name — the Adam moment keys and the serialization keys. */
     val params = LinkedHashMap<String, TensorPort>()
+
+    /** How each parameter's cells are drawn, by name, so [reinitialize] redraws them the way construction did. */
+    private val initializers = HashMap<String, (Int) -> Float>()
 
     private fun param(name: String, rows: Int, cols: Int, init: (Int) -> Float): TensorPort {
         val tensor = FloatTensor(rows, cols, TensorRole.PARAMETER)
         for (i in 0 until tensor.size) tensor.data.put(i, init(i))
         tensor.markMutated()
+        initializers[name] = init
         return TensorPort(name, tensor).also { params[name] = it }
     }
 
@@ -226,6 +231,26 @@ class TinyLmModel(val config: TinyLmConfig, seed: Long = 42L) {
     var gradientsComputed = false
         private set
 
+    /**
+     * Redraws every parameter from [seed] the way construction does: weight matrices at random, layer-norm gains
+     * at one, biases at zero. The optimizer's moments and the last gradients described the old parameters, so they
+     * are dropped too. Not valid during a stepped walk, whose tape still refers to the old values.
+     */
+    @Synchronized
+    fun reinitialize(seed: Long) {
+        check(!midWalk) { "Cannot reinitialize parameters during a stepped walk" }
+        rng = Random(seed)
+        params.forEach { (name, port) ->
+            val init = initializers.getValue(name)
+            val tensor = port.tensor
+            for (i in 0 until tensor.size) tensor.data.put(i, init(i))
+            tensor.markMutated()
+        }
+        adam.reset()
+        grads.zeroAll()
+        gradientsComputed = false
+    }
+
     /** One tape-recorded forward + backward + Adam update on [tokens]/[targets]; returns the loss. */
     @Synchronized
     fun trainStep(tokens: IntArray, targets: IntArray): Float {
@@ -377,6 +402,10 @@ class TinyLanguageModel @XStreamConstructor constructor() : GenerativeModel(), N
         },
     )
 
+    /** The trainer's settings: its stopping conditions, how often it tests, and which statistics it computes. */
+    var trainerConfig: TapeTrainerConfig = TapeTrainerConfig()
+        private set
+
     var samplingTemperature by GuiEditable(
         initValue = 1.0,
         label = "Sampling temperature",
@@ -489,7 +518,7 @@ class TinyLanguageModel @XStreamConstructor constructor() : GenerativeModel(), N
         private set
 
     @Transient
-    var trainer: TapeTrainer = TapeTrainer(model)
+    var trainer: TapeTrainer = newTrainer()
         private set
 
     @Transient
@@ -543,11 +572,38 @@ class TinyLanguageModel @XStreamConstructor constructor() : GenerativeModel(), N
         // Transient, so null mid-deserialization despite the type.
         @Suppress("SENSELESS_COMPARISON")
         if (trainer != null) trainer.job.cancel()
-        trainer = TapeTrainer(model)
-        trainer.learningRate = learningRate.toFloat()
+        trainer = newTrainer()
         applyCorpusToTrainer()
         rebuildScene()
         events.modelRebuilt.fire()
+    }
+
+    private fun newTrainer() = TapeTrainer(model, trainerConfig, ::redrawParameters).also {
+        it.learningRate = learningRate.toFloat()
+    }
+
+    /**
+     * Starts training over: every parameter is redrawn as a new model's would be, and the trainer's iteration
+     * count and optimizer state go back to zero. Queued on the trainer, so a running one restarts between
+     * iterations.
+     */
+    suspend fun resetWeights() = trainer.randomize()
+
+    /**
+     * Redraws the parameters for the trainer. A walk in progress is finished first, since its tape refers to the
+     * old values. The diagram then shows the new weights with a pass over the current context, or with no
+     * activations when the context is empty; a running trainer rewrites the activations itself.
+     */
+    private fun redrawParameters(): Unit = synchronized(model) {
+        if (model.midWalk) finishStepWalk()
+        model.reinitialize(Random.nextLong())
+        gradientViewBeforeWalk = null
+        if (gradientView) gradientView = false
+        when {
+            trainer.isRunning -> events.updated.fire()
+            contextTokens.isNotEmpty() -> forwardContext()
+            else -> clearActivations()
+        }
     }
 
     private fun rebuildScene() {
@@ -622,6 +678,8 @@ class TinyLanguageModel @XStreamConstructor constructor() : GenerativeModel(), N
         copy.applyCorpusToTrainer()
         copy.learningRate = learningRate
         copy.trainer.learningRate = learningRate.toFloat()
+        copy.trainerConfig = trainerConfig.copy()
+        copy.trainer.config = copy.trainerConfig
         copy.samplingTemperature = samplingTemperature
         copy.diagramScale = diagramScale
         copy.samplingStrategy = samplingStrategy.copy() as SamplingStrategy
@@ -986,6 +1044,8 @@ class TinyLanguageModel @XStreamConstructor constructor() : GenerativeModel(), N
 
     fun readResolve(): Any {
         events = TinyLanguageModelEvents()
+        // The trainer may have been rebuilt before the saved settings were read
+        trainer.config = trainerConfig
         return this
     }
 

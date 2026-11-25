@@ -82,7 +82,9 @@ class TrainerControls(
         description = initParametersDescription,
         iconPath = "menu_icons/Rand.png",
     ) {
+        markChanged()
         trainer.randomize()
+        statsPanel.show(currentStats())
     }
 
     private val trainerPropsAction = createAction(
@@ -116,17 +118,19 @@ class TrainerControls(
             runAction.putValue(Action.SHORT_DESCRIPTION, value ?: RUN_DESCRIPTION)
         }
 
+    private fun currentStats() = TrainingStats(
+        trainingError = trainer.lastTrainingError,
+        trainingAccuracy = trainer.lastTrainingAccuracy,
+        testingAccuracy = trainer.lastTestingAccuracy,
+        effectiveStepSize = trainer.lastEffectiveStepSize
+    )
+
     private val statsPanel = TrainingStatsPanel(
         scope = this,
         events = trainer.events,
         iteration = { trainer.iteration },
         resetIteration = { trainer.iteration = 0 },
-        initialStats = TrainingStats(
-            trainingError = trainer.lastTrainingError,
-            trainingAccuracy = trainer.lastTrainingAccuracy,
-            testingAccuracy = trainer.lastTestingAccuracy,
-            effectiveStepSize = trainer.lastEffectiveStepSize
-        ),
+        initialStats = currentStats(),
         settings = settings
     )
 
@@ -243,12 +247,12 @@ class TrainingStatsPanel(
 
     private data class Row(val label: String, val value: JLabel, val tooltip: String? = null)
 
-    private val iterationsValue = JLabel(iteration().toString())
-    private val trainingErrorValue = JLabel(initialStats.trainingError.format(4))
-    private val testingErrorValue = JLabel(initialStats.testingError?.format(4) ?: "N/A")
-    private val trainingAccuracyValue = JLabel(formatAccuracy(initialStats.trainingAccuracy))
-    private val testingAccuracyValue = JLabel(formatAccuracy(initialStats.testingAccuracy))
-    private val stepSizeValue = JLabel(formatStepSize(initialStats.effectiveStepSize)).apply {
+    private val iterationsValue = JLabel()
+    private val trainingErrorValue = JLabel()
+    private val testingErrorValue = JLabel()
+    private val trainingAccuracyValue = JLabel()
+    private val testingAccuracyValue = JLabel()
+    private val stepSizeValue = JLabel().apply {
         toolTipText = "RMS of the optimizer's per-parameter update last iteration. " +
             "For Adam in steady state ≈ learning rate; for SGD ≈ lr·||g||. " +
             "Near 0 ⇒ optimizer is flat-lining; very large ⇒ updates may be diverging."
@@ -280,6 +284,19 @@ class TrainingStatsPanel(
         // is refreshed again once a run ends to show the state that stopped it.
         events.endTraining.on(Dispatchers.Swing) { refresh() }.cancelWith(scope)
 
+        show(initialStats)
+    }
+
+    /**
+     * Show [stats] as they are, with a value they lack as not available, where a training report leaves such a
+     * value as it was. For the state a trainer starts in, or returns to when its parameters are re-initialized.
+     */
+    fun show(stats: TrainingStats) {
+        trainingErrorValue.text = stats.trainingError.format(4)
+        testingErrorValue.text = stats.testingError?.format(4) ?: "N/A"
+        trainingAccuracyValue.text = formatAccuracy(stats.trainingAccuracy)
+        testingAccuracyValue.text = formatAccuracy(stats.testingAccuracy)
+        stepSizeValue.text = formatStepSize(stats.effectiveStepSize)
         refresh()
     }
 
@@ -328,10 +345,12 @@ class TrainingStatsPanel(
 /**
  * Posts each training report to [target] without the trainer waiting on the EDT, until [scope] (the view's) ends; the
  * trainer outlives its views. Testing values and accuracies arrive only every few iterations, so they carry forward
- * from earlier reports instead of being lost when a later report supersedes theirs before it is shown.
+ * from earlier reports instead of being lost when a later report supersedes theirs before it is shown. Nothing
+ * carries forward across a reset of the iteration count, which can mean the trained parameters were replaced.
  */
 fun TrainerEvents.postReportsTo(scope: CoroutineScope, target: UiLatest<TrainingStats>) {
     var reported: TrainingStats? = null
+    iterationReset.onImmediate { reported = null }.cancelWith(scope)
     errorUpdated.on(Dispatchers.Unconfined) { stats ->
         val merged = reported?.let { previous ->
             stats.copy(

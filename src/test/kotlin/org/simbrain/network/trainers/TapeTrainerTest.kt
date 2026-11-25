@@ -150,4 +150,75 @@ class TapeTrainerTest {
         runBlocking { withTimeout(5_000) { while (resets == 0) delay(10) } }
         assertEquals(1, resets)
     }
+
+    @Test
+    fun `randomize redraws the parameters and starts the run over`() {
+        val trainer = trainer()
+        var resets = 0
+        trainer.events.iterationReset.on { resets++ }
+        runBlocking { repeat(3) { trainer.trainOnce() } }
+        val trained = trainer.model.params.getValue("unembed.weight").tensor.toFloatArray()
+        assertNotNull(trainer.lastTrainingAccuracy)
+
+        runBlocking { trainer.randomize() }
+
+        assertFalse(trained.contentEquals(trainer.model.params.getValue("unembed.weight").tensor.toFloatArray()))
+        assertEquals(0, trainer.iteration)
+        assertEquals(0, trainer.model.adam.timestep)
+        assertEquals(0.0, trainer.lastTrainingError)
+        assertNull(trainer.lastTrainingAccuracy)
+        assertFalse(trainer.model.gradientsComputed)
+        runBlocking { withTimeout(5_000) { while (resets == 0) delay(10) } }
+
+        runBlocking { trainer.trainOnce() }
+        assertEquals(1, trainer.iteration, "training carries on from the new parameters")
+    }
+
+    @Test
+    fun `randomizing during a run lands between iterations and the run continues`() {
+        val trainer = trainer()
+        runBlocking {
+            withTimeout(30_000) {
+                trainer.startTraining()
+                while (trainer.iteration < 3) delay(5)
+                trainer.randomize()
+                assertTrue(trainer.isRunning)
+                while (trainer.iteration < 3) delay(5)
+                trainer.stopTraining()
+            }
+        }
+        assertFalse(trainer.isRunning)
+    }
+
+    @Test
+    fun `testing follows the test configuration`() {
+        val trainer = trainer()
+        trainer.config.testConfiguration.testFrequency = 2
+        val stats = mutableListOf<TrainingStats>()
+        trainer.events.errorUpdated.on { stats.add(it) }
+
+        runBlocking { repeat(4) { trainer.trainOnce() } }
+        assertEquals(listOf(false, true, false, true), stats.map { it.testingError != null })
+        assertNotNull(stats[1].testingAccuracy)
+        assertEquals(stats[3].testingAccuracy, trainer.lastTestingAccuracy)
+
+        trainer.config.testConfiguration.enabled = false
+        runBlocking { repeat(2) { trainer.trainOnce() } }
+        assertTrue(stats.drop(4).all { it.testingError == null }, "no testing once it is turned off")
+    }
+
+    @Test
+    fun `accuracy is left out of the report when it is turned off`() {
+        val trainer = trainer()
+        trainer.config.computeAccuracy = false
+        trainer.config.testConfiguration.testFrequency = 1
+        val stats = mutableListOf<TrainingStats>()
+        trainer.events.errorUpdated.on { stats.add(it) }
+
+        runBlocking { trainer.trainOnce() }
+
+        assertNull(stats.single().trainingAccuracy)
+        assertNull(stats.single().testingAccuracy)
+        assertNotNull(stats.single().testingError, "testing error does not depend on accuracy")
+    }
 }

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotSame
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.simbrain.network.compositor.DeckTile
@@ -34,7 +35,12 @@ class GenerativeModelCopyTest {
     @Test
     fun `tiny language model copy carries the trained parameters and full state`() {
         val original = trainedTransformer()
+        original.trainerConfig.testConfiguration.testFrequency = 4
         val copy = original.copy()
+
+        assertEquals(4, copy.trainerConfig.testConfiguration.testFrequency)
+        assertNotSame(original.trainerConfig, copy.trainerConfig)
+        assertSame(copy.trainerConfig, copy.trainer.config)
 
         assertEquals(original.config, copy.config)
         assertEquals(original.model.params.keys, copy.model.params.keys)

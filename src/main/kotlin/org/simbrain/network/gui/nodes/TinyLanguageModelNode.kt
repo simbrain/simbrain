@@ -9,13 +9,12 @@ import org.simbrain.network.compositor.CompositorNode
 import org.simbrain.network.compositor.TokenProbabilityCardStyle
 import org.simbrain.network.compositor.TokenProbabilitySnapshot
 import org.simbrain.network.core.NetworkModel
-import org.simbrain.network.events.TrainingStats
 import org.simbrain.network.gui.MouseEventHandler
 import org.simbrain.network.gui.NetworkPanel
 import org.simbrain.network.gui.createCouplingMenu
 import org.simbrain.network.gui.createSelectionEditDialog
-import org.simbrain.network.gui.dialogs.ErrorTimeSeries
-import org.simbrain.network.gui.dialogs.postReportsTo
+import org.simbrain.network.gui.dialogs.TrainerControls
+import org.simbrain.network.gui.dialogs.TrainingStatsSettings
 import org.simbrain.network.llm.TinyLanguageModel
 import org.simbrain.util.*
 import java.awt.Dialog
@@ -221,6 +220,13 @@ class TinyLanguageModelNode(networkPanel: NetworkPanel, val tinyLanguageModel: T
                 name = "Train...",
                 description = "Open the trainer: run, stop, or step training and watch the loss curve",
             ) { trainingDialog().display() })
+            add(createAction(
+                name = "Reset weights",
+                description = "Replace the trained weights with new random ones and start training over",
+            ) {
+                UnsavedChanges.mark()
+                tinyLanguageModel.trainer.launch { tinyLanguageModel.resetWeights() }
+            })
             addSeparator()
             add(networkPanel.networkActions.stepTransformerForwardOpAction)
             add(networkPanel.networkActions.stepTransformerTrainingOpAction)
@@ -269,59 +275,53 @@ class TinyLanguageModelNode(networkPanel: NetworkPanel, val tinyLanguageModel: T
 }
 
 /**
- * The trainer for a [TinyLanguageModel]: step, run, or stop training and watch the error curve.
- * Shared by the canvas node's menu and the simulation's control panel.
+ * The trainer for a [TinyLanguageModel]: the run controls the other training dialogs use, over the model's own
+ * trainer. Shared by the canvas node's menu and the simulation's control panel.
  */
 fun TinyLanguageModel.createTrainingDialog(parentWindow: Window?): StandardDialog {
-    val iterationsLabel = JLabel("Iterations: ${trainer.iteration}")
-    val errorLabel = JLabel("Error: ${trainer.lastTrainingError.roundToString(4)}")
-    val accuracyLabel = JLabel("Accuracy: ${trainer.lastTrainingAccuracy?.let { "${(it * 100).roundToString(1)}%" } ?: "N/A"}")
-    val windowsLabel = JLabel("Training windows: ${trainer.trainingWindows.size}")
-
-    val trainButton = JButton("Train").apply { addActionListener { UnsavedChanges.mark(); trainer.launch { trainer.startTraining() } } }
-    val stopButton = JButton("Stop").apply { addActionListener { trainer.launch { trainer.stopTraining() } } }
-    val stepButton = JButton("Step").apply { addActionListener { UnsavedChanges.mark(); trainer.launch { trainer.trainOnce() } } }
-    fun syncButtons(running: Boolean) {
-        trainButton.isEnabled = !running
-        stepButton.isEnabled = !running
-        stopButton.isEnabled = running
+    val trainer = trainer
+    val controls = TrainerControls(
+        trainer = trainer,
+        settings = {
+            with(trainerConfig) {
+                TrainingStatsSettings(
+                    lossName = "Cross entropy",
+                    testingEnabled = testConfiguration.enabled && trainer.testingWindows.isNotEmpty(),
+                    computeAccuracy = computeAccuracy,
+                    showStepSize = showEffectiveStepSize,
+                    stoppingCondition = stoppingCondition
+                )
+            }
+        },
+        editProperties = { onCommit ->
+            trainerConfig.createEditorDialog {
+                UnsavedChanges.mark()
+                onCommit()
+            }.display()
+        },
+        markChanged = { UnsavedChanges.mark() },
+        initParametersDescription = "Replace the trained weights with new random ones and start training over",
+        // The trainer belongs to the model and outlives the dialog, so closing only stops a running training
+        onClose = { trainer.launch { trainer.stopTraining() } }
+    )
+    if (trainer.trainingWindows.isEmpty()) {
+        controls.blockedReason = "Cannot train: the model has no training text longer than its context window"
     }
-    syncButtons(trainer.isRunning)
 
-    val errorTimeSeries = ErrorTimeSeries(trainer.events) { trainer.iteration }
-    // Explicit minimum sizes: left to its preferred size the chart packs small, and the stat
-    // labels would reflow the row as their values change width.
-    val panel = JPanel(MigLayout("ins 12, fill, wrap 1", "[grow, fill]", "[][][grow, fill]"))
-    panel.add(JPanel(MigLayout("ins 0, gap 8")).apply {
-        add(stepButton)
-        add(trainButton)
-        add(stopButton)
-    })
-    panel.add(JPanel(MigLayout("ins 0, gap 16", "[110!][130!][140!][]")).apply {
-        add(iterationsLabel)
-        add(errorLabel)
-        add(accuracyLabel)
-        add(windowsLabel)
-    })
-    panel.add(errorTimeSeries, "w 560:640, h 280:340, grow, push")
-
-    // Closing the dialog also stops a running training
-    panel.onWindowClose {
-        errorTimeSeries.dispose()
-        trainer.launch { trainer.stopTraining() }
+    val windowsLabel = JLabel(buildString {
+        append("Training windows: ${trainer.trainingWindows.size}")
+        if (trainer.testingWindows.isNotEmpty()) append("     Testing windows: ${trainer.testingWindows.size}")
+    }).apply {
+        toolTipText = "A window is one context-sized stretch of the text; the model learns to predict the token " +
+            "that follows each position in it"
     }
+
+    val panel = JPanel(MigLayout("ins 12, fill, wrap 1", "[grow, fill]", "[grow, fill][]"))
+    panel.add(controls, "grow, push")
+    panel.add(windowsLabel)
 
     return StandardDialog(parentWindow as? JFrame, "Train $displayName").apply {
-        // The trainer outlives this dialog, so everything registered on it ends with the dialog's view scope
-        trainer.events.beginTraining.on(swingDispatcher) { syncButtons(true) }.cancelWith(viewScope)
-        trainer.events.endTraining.on(swingDispatcher) { syncButtons(false) }.cancelWith(viewScope)
-        // Labels show the latest report, posted rather than awaited so training never waits on the EDT
-        val labels = viewScope.uiLatest<TrainingStats>(HIGH_RATE_GUI_REFRESH_INTERVAL_MS) { stats ->
-            iterationsLabel.text = "Iterations: ${trainer.iteration}"
-            errorLabel.text = "Error: ${stats.trainingError.roundToString(4)}"
-            accuracyLabel.text = "Accuracy: ${stats.trainingAccuracy?.let { "${(it * 100).roundToString(1)}%" } ?: "N/A"}"
-        }
-        trainer.events.postReportsTo(viewScope, labels)
+        controls.cancelWith(viewScope)
         contentPane = panel
         setAsDoneDialog()
         // StandardDialog packs (and gets a native window) before the content arrives; on macOS

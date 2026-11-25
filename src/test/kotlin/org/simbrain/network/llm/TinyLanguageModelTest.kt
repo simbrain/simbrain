@@ -142,4 +142,32 @@ class TinyLanguageModelTest {
         val tail = model.distributionAt(7)
         assertTrue(tail.all { it.isFinite() }, "padded position distribution must stay finite")
     }
+
+    @Test
+    fun `reinitializing from the construction seed gives back a new model's parameters`() {
+        val config = TinyLmConfig(contextSize = 4, embedDim = 8, numHeads = 2, hiddenDim = 10, vocabSize = 9, numLayers = 2)
+        val model = TinyLmModel(config, seed = 11L)
+        val fresh = TinyLmModel(config, seed = 11L)
+        repeat(5) { model.trainStep(intArrayOf(1, 7, 3, 2), intArrayOf(7, 3, 2, 8)) }
+        assertTrue(model.params.any { (name, port) ->
+            !port.tensor.toFloatArray().contentEquals(fresh.params.getValue(name).tensor.toFloatArray())
+        }, "training must have moved the parameters for this to test anything")
+
+        model.reinitialize(11L)
+
+        model.params.forEach { (name, port) ->
+            assertTrue(
+                port.tensor.toFloatArray().contentEquals(fresh.params.getValue(name).tensor.toFloatArray()),
+                "$name is redrawn the way construction draws it"
+            )
+        }
+        assertEquals(0, model.adam.timestep)
+        assertTrue(!model.gradientsComputed)
+
+        model.reinitialize(12L)
+        assertTrue(!model.params.getValue("embed.table").tensor.toFloatArray()
+            .contentEquals(fresh.params.getValue("embed.table").tensor.toFloatArray()), "another seed, other weights")
+        assertTrue(model.params.getValue("final_norm.gamma").tensor.toFloatArray().all { it == 1f })
+        assertTrue(model.params.getValue("layers.0.mlp.b1").tensor.toFloatArray().all { it == 0f })
+    }
 }

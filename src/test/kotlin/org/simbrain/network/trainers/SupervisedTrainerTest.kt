@@ -23,6 +23,53 @@ class SupervisedTrainerTest {
         }
     }
     
+    @Test
+    fun `randomize starts the run over`() {
+        val trainer = SupervisedTrainer(net, bp)
+        var resets = 0
+        trainer.events.iterationReset.onImmediate { resets++ }
+        runBlocking {
+            repeat(3) { trainer.trainOnce() }
+            assertEquals(3, trainer.iteration)
+            val trained = bp.wmList.first().weights.toArray().flatMap { it.toList() }
+
+            trainer.randomize()
+
+            assertEquals(0, trainer.iteration)
+            assertEquals(0.0, trainer.lastTrainingError)
+            assertEquals(1, resets, "the error plot clears on the reset")
+            assertNotEquals(trained, bp.wmList.first().weights.toArray().flatMap { it.toList() })
+        }
+    }
+
+    @Test
+    fun `randomize forgets the step size and the best testing error of the old parameters`() {
+        val trainer = SupervisedTrainer(net, bp)
+        val stopping = bp.trainerConfig.stoppingCondition
+        stopping.useEarlyStopping = true
+        runBlocking {
+            trainer.trainOnce()
+            assertNotNull(trainer.lastEffectiveStepSize)
+            stopping.validate(1, 1.0, 0.001)
+
+            trainer.randomize()
+
+            assertNull(trainer.lastEffectiveStepSize)
+            assertEquals(
+                "Best test error: N/A, Patience: 0/${stopping.earlyStoppingPatience}",
+                stopping.getEarlyStoppingStatus()
+            )
+        }
+    }
+
+    @Test
+    fun `a test frequency of zero tests every iteration instead of failing`() {
+        val trainer = SupervisedTrainer(net, bp)
+        bp.trainerConfig.testConfiguration.testFrequency = 0
+        runBlocking { trainer.trainOnce() }
+        assertEquals(1, trainer.iteration)
+    }
+
     // StoppingCondition Tests
     
     @Test

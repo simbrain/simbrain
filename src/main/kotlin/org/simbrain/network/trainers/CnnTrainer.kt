@@ -1,3 +1,8 @@
+/**
+ * Training for convolutional pipelines: the trainer's settings, the pipeline it discovers between an input tensor
+ * and an output array, and the trainer itself, which the shared training dialog controls drive as an
+ * [IterativeTrainer].
+ */
 package org.simbrain.network.trainers
 
 import kotlinx.coroutines.*
@@ -216,7 +221,7 @@ class CnnTrainer(
     val inputTensorLayer: TensorLayer,
     val outputArray: NeuronArray,
     val config: CnnTrainerConfig = CnnTrainerConfig()
-) : CoroutineScope {
+) : CoroutineScope, IterativeTrainer {
     /**
      * CNN/backprop parity contract:
      * 1) Trainer lifecycle mirrors supervised behavior (queued start/train/stop, iteration reset, training stats events).
@@ -229,20 +234,20 @@ class CnnTrainer(
 
     override val coroutineContext = Dispatchers.Default + job
 
-    val events = TrainerEvents()
+    override val events = TrainerEvents()
 
     var trainingData: TrainingDataset? = null
     var testingData: TrainingDataset? = null
 
-    var isRunning = false
+    override var isRunning = false
 
-    var lastTrainingError = 0.0
+    override var lastTrainingError = 0.0
 
-    var lastTrainingAccuracy: Double? = null
+    override var lastTrainingAccuracy: Double? = null
 
-    var lastTestingAccuracy: Double? = null
+    override var lastTestingAccuracy: Double? = null
 
-    var lastEffectiveStepSize: Double? = null
+    override var lastEffectiveStepSize: Double? = null
         private set
 
     private var batchAccuracySum = 0.0
@@ -250,7 +255,7 @@ class CnnTrainer(
 
     private var stoppingConditionReached = false
 
-    var iteration = 0
+    override var iteration = 0
         set(value) {
             field = value
             if (value == 0) {
@@ -282,7 +287,12 @@ class CnnTrainer(
                         TrainerTask.Stop -> stopTrainingHandler()
                         TrainerTask.Randomize -> {
                             initParameters()
-                            adam.reset()
+                            lastTrainingError = 0.0
+                            lastTrainingAccuracy = null
+                            lastTestingAccuracy = null
+                            lastEffectiveStepSize = null
+                            config.stoppingCondition.resetEarlyStopping()
+                            iteration = 0
                         }
                     }
                 } catch (e: Exception) {
@@ -306,7 +316,7 @@ class CnnTrainer(
         return signal
     }
 
-    suspend fun startTraining() {
+    override suspend fun startTraining() {
         submitTask(TrainerTask.Start).await()
     }
 
@@ -318,7 +328,7 @@ class CnnTrainer(
         submitTask(TrainerTask.Train)
     }
 
-    suspend fun stopTraining() {
+    override suspend fun stopTraining() {
         submitTask(TrainerTask.Stop).await()
     }
 
@@ -364,7 +374,7 @@ class CnnTrainer(
 
         val shouldComputeTest = config.testConfiguration.enabled &&
             (testingData?.size ?: 0) > 0 &&
-            iteration % config.testConfiguration.testFrequency == 0
+            iteration % config.testConfiguration.testFrequency.coerceAtLeast(1) == 0
         val testError = if (shouldComputeTest) computeTestError() else null
         val testAccuracy = if (shouldComputeTest && config.computeAccuracy) {
             computeTestAccuracy().also { lastTestingAccuracy = it }
@@ -681,11 +691,11 @@ class CnnTrainer(
     /**
      * Run one training iteration using the configured batch size.
      */
-    suspend fun trainOnce() {
+    override suspend fun trainOnce() {
         submitTask(TrainerTask.Train).await()
     }
 
-    suspend fun randomize() {
+    override suspend fun randomize() {
         submitTask(TrainerTask.Randomize).await()
     }
 

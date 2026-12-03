@@ -142,7 +142,7 @@ open class SupervisedTrainerConfig(lossFunctionProvider: KFunction<List<Class<ou
 /**
  * Manage iteration-based training algorithms for [SupervisedNetwork], which in turn has a [SupervisedTrainerConfig].
  */
-open class SupervisedTrainer(val network: Network, val supervisedNetwork: SupervisedNetwork) : CoroutineScope {
+open class SupervisedTrainer(val network: Network, val supervisedNetwork: SupervisedNetwork) : CoroutineScope, IterativeTrainer {
 
     val job = SupervisorJob()
 
@@ -150,7 +150,7 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
 
     val config = supervisedNetwork.trainerConfig
 
-    var iteration = 0
+    final override var iteration = 0
         set(value) {
             field = value
             if (value == 0) {
@@ -162,17 +162,17 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
     /**
      * Used when reopening the trainer controls so user knows where things left off
      */
-    var lastTrainingError = 0.0
+    final override var lastTrainingError = 0.0
 
     /**
      * Last training accuracy (only available for softmax networks)
      */
-    var lastTrainingAccuracy: Double? = null
+    final override var lastTrainingAccuracy: Double? = null
 
     /**
      * Last testing accuracy (only available for softmax networks)
      */
-    var lastTestingAccuracy: Double? = null
+    final override var lastTestingAccuracy: Double? = null
 
     /**
      * Accumulator for batch accuracy calculation (avoids recomputing forward passes)
@@ -184,7 +184,7 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
      * RMS of the optimizer's per-parameter update from the most recent training iteration.
      * Computed across all weights, synapse-group weights, and biases that were updated.
      */
-    var lastEffectiveStepSize: Double? = null
+    final override var lastEffectiveStepSize: Double? = null
         private set
 
     private var stepSquaredSum = 0.0
@@ -195,11 +195,11 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
         stepParamCount += update.nrow() * update.ncol()
     }
 
-    var isRunning = false
+    final override var isRunning = false
 
     private var stoppingConditionReached = false
 
-    val events = TrainerEvents()
+    final override val events = TrainerEvents()
 
     // Task queue
     val processorChannel = Channel<Pair<TrainerTask, CompletableDeferred<Unit>>>(capacity = Channel.UNLIMITED)
@@ -218,7 +218,15 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
                         TrainerTask.Randomize -> {
                             supervisedNetwork.initWeights()
                             supervisedNetwork.initBiases()
-                            supervisedNetwork.trainerConfig.optimizer.reset()
+                            // New parameters have trained for no iterations: the count, the optimizer (reset
+                            // with the count), the last results and the best testing error that early stopping
+                            // compares against start over
+                            lastTrainingError = 0.0
+                            lastTrainingAccuracy = null
+                            lastTestingAccuracy = null
+                            lastEffectiveStepSize = null
+                            config.stoppingCondition.resetEarlyStopping()
+                            iteration = 0
                         }
                     }
                     signal.complete(Unit)
@@ -243,7 +251,7 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
         return signal
     }
 
-    suspend fun startTraining() {
+    final override suspend fun startTraining() {
         submitTask(TrainerTask.Start).await()
     }
 
@@ -257,7 +265,7 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
         submitTask(TrainerTask.Train)
     }
 
-    suspend fun stopTraining() {
+    final override suspend fun stopTraining() {
         submitTask(TrainerTask.Stop).await()
     }
 
@@ -266,7 +274,7 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
         events.endTraining.fire()
     }
 
-    suspend fun trainOnce() {
+    final override suspend fun trainOnce() {
         submitTask(TrainerTask.Train).await()
     }
 
@@ -309,7 +317,7 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
         lastEffectiveStepSize = if (stepParamCount > 0) sqrt(stepSquaredSum / stepParamCount) else null
         
         val shouldComputeTest = config.testConfiguration.enabled && supervisedNetwork.testingSet.size > 0 && 
-                                iteration % config.testConfiguration.testFrequency == 0
+                                iteration % config.testConfiguration.testFrequency.coerceAtLeast(1) == 0
         
         val testError = if (shouldComputeTest) {
             computeTestError()
@@ -345,7 +353,7 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
         }
     }
 
-    suspend fun randomize() {
+    final override suspend fun randomize() {
         submitTask(TrainerTask.Randomize).await()
     }
 
@@ -803,6 +811,7 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
         var testFrequency by GuiEditable(
             initValue = 10,
             description = "How often to test on validation data (every N training iterations)",
+            min = 1,
             order = 2,
             conditionallyEnabledBy = TestConfiguration::enabled
         )

@@ -1,3 +1,7 @@
+/**
+ * Pieces the training dialogs are assembled from: the run controls shared by every trainer, the statistics list and
+ * error plot inside them, and helpers for the dialogs' data tables.
+ */
 package org.simbrain.network.gui.dialogs
 
 import kotlinx.coroutines.*
@@ -6,7 +10,7 @@ import net.miginfocom.swing.MigLayout
 import org.simbrain.network.events.TrainerEvents
 import org.simbrain.network.events.TrainingStats
 import org.simbrain.network.gui.NetworkPanel
-import org.simbrain.network.trainers.SupervisedNetwork
+import org.simbrain.network.trainers.IterativeTrainer
 import org.simbrain.network.trainers.SupervisedTrainer
 import org.simbrain.plot.timeseries.TimeSeriesModel
 import org.simbrain.plot.timeseries.TimeSeriesPlotActions
@@ -25,30 +29,35 @@ import javax.swing.JLabel
 import javax.swing.JPanel
 
 /**
- * Controls used by Supervised learning dialogs.
+ * The run controls every training dialog shares: step, run and stop, parameter initialization, the trainer
+ * properties button, the statistics, and the error plot. Each dialog supplies what differs between trainers.
+ *
+ * @param settings what the statistics show, read again on every refresh
+ * @param editProperties opens the trainer's properties, and runs the function it is given once an edit commits
+ * @param markChanged records that training has changed the workspace
+ * @param initParametersDescription tooltip of the button that re-initializes the trained parameters
+ * @param onClose run once when the controls' window closes: ends a trainer made for the dialog, or stops one
+ * that outlives it
  */
-class TrainerControls(internal val trainer: SupervisedTrainer, supervisedNetwork: SupervisedNetwork, networkPanel: NetworkPanel): JPanel(), CoroutineScope {
+class TrainerControls(
+    val trainer: IterativeTrainer,
+    private val settings: () -> TrainingStatsSettings,
+    private val editProperties: (onCommit: () -> Unit) -> Unit,
+    private val markChanged: () -> Unit,
+    initParametersDescription: String,
+    private val onClose: () -> Unit
+): JPanel(), CoroutineScope {
 
     private val job = SupervisorJob()
 
     override val coroutineContext = Dispatchers.Swing + job
 
-    private fun currentStats() = TrainingStats(
-        trainingError = trainer.lastTrainingError,
-        trainingAccuracy = trainer.lastTrainingAccuracy,
-        testingAccuracy = trainer.lastTestingAccuracy,
-        effectiveStepSize = trainer.lastEffectiveStepSize
-    )
-
-    // Validation state for row count matching
-    private var isValidationEnabled = true
-    
-    internal val runAction = createAction(
+    private val runAction = createAction(
         name = "Run",
         iconPath ="menu_icons/Play.png",
-        description = "Iterate training until stop button is pressed"
+        description = RUN_DESCRIPTION
     ) {
-        networkPanel.networkComponent.markChanged()
+        markChanged()
         trainer.startTraining()
     }
 
@@ -60,28 +69,22 @@ class TrainerControls(internal val trainer: SupervisedTrainer, supervisedNetwork
         trainer.stopTraining()
     }
 
-    internal val stepAction = createAction(
-        description = "Iterate training once",
-        iconPath =  "menu_icons/Step.png",
-        initBlock = {
-            trainer.events.beginTraining.on(Dispatchers.Swing) {
-                isEnabled = false
-            }
-            trainer.events.endTraining.on {
-                isEnabled = isValidationEnabled
-            }
-        }
+    private val stepAction = createAction(
+        description = STEP_DESCRIPTION,
+        iconPath =  "menu_icons/Step.png"
     ) {
-        networkPanel.networkComponent.markChanged()
+        markChanged()
         trainer.trainOnce()
     }
 
     private val initializeParameters = createAction(
         name = "Init parameters",
-        description = "Initialize weights using selected strategy and biases using randomizer from network preferences",
+        description = initParametersDescription,
         iconPath = "menu_icons/Rand.png",
     ) {
+        markChanged()
         trainer.randomize()
+        statsPanel.show(currentStats())
     }
 
     private val trainerPropsAction = createAction(
@@ -89,17 +92,10 @@ class TrainerControls(internal val trainer: SupervisedTrainer, supervisedNetwork
         description = "Edit trainer properties",
         iconPath = "menu_icons/Tools.png",
     ) {
-        supervisedNetwork.trainerConfig.createEditorDialog {
-            (it.updateType as? SupervisedTrainer.UpdateMethod.Batch)?.let { batchUpdate ->
-                if (batchUpdate.batchSize !in 1..supervisedNetwork.trainingSet.size) {
-                    batchUpdate.batchSize = batchUpdate.batchSize.coerceIn(1, supervisedNetwork.trainingSet.size)
-                    showMessage("Batch size exceeds training set size; setting to ${batchUpdate.batchSize}", MessageKind.WARNING)
-                }
-            }
-            trainer.events.errorUpdated.fireAsync(currentStats())
-            supervisedNetwork.onTrainerConfigChanged()
+        editProperties {
+            statsPanel.refresh()
             onTrainerConfigEdited?.invoke()
-        }.display()
+        }
     }
 
     /**
@@ -109,64 +105,44 @@ class TrainerControls(internal val trainer: SupervisedTrainer, supervisedNetwork
      */
     var onTrainerConfigEdited: (() -> Unit)? = null
 
-    // Store references to buttons for validation updates
-    private lateinit var stepButton: JButton
-    private lateinit var runStopToggleButton: ToggleButton
-    
     /**
-     * Updates the validation state based on input and target table row counts for both training and testing data.
-     * Disables training buttons if row counts don't match.
+     * Why training cannot start, such as tables whose row counts do not match; null while it can. Step and run
+     * are disabled while it is set, and show it as their tooltip.
      */
-    fun updateValidationState(
-        trainingInputRows: Int, 
-        trainingTargetRows: Int,
-        testingInputRows: Int,
-        testingTargetRows: Int,
-        trainingValid: Boolean,
-        testingValid: Boolean
-    ) {
-        val isValid = trainingValid && testingValid
-        isValidationEnabled = isValid
-        
-        // Update button states
-        stepAction.isEnabled = isValid && !trainer.isRunning
-        runAction.isEnabled = isValid
-        
-        // Update tooltips to show validation message
-        val validationMessage = when {
-            isValid -> "Iterate training once"
-            !trainingValid && !testingValid -> 
-                "Cannot train: training data (${trainingInputRows} inputs, ${trainingTargetRows} targets) and testing data (${testingInputRows} inputs, ${testingTargetRows} targets) have mismatched row counts. All tables must have matching row counts."
-            !trainingValid -> 
-                "Cannot train: training data has ${trainingInputRows} input rows and ${trainingTargetRows} target rows. Row counts must match."
-            !testingValid -> 
-                "Cannot train: testing data has ${testingInputRows} input rows and ${testingTargetRows} target rows. Row counts must match."
-            else -> "Cannot train: row count validation failed"
+    var blockedReason: String? = null
+        set(value) {
+            field = value
+            stepAction.isEnabled = value == null && !trainer.isRunning
+            runAction.isEnabled = value == null
+            stepAction.putValue(Action.SHORT_DESCRIPTION, value ?: STEP_DESCRIPTION)
+            runAction.putValue(Action.SHORT_DESCRIPTION, value ?: RUN_DESCRIPTION)
         }
-        stepAction.putValue(Action.SHORT_DESCRIPTION, validationMessage)
-        
-        val runValidationMessage = when {
-            isValid -> "Iterate training until stop button is pressed"
-            !trainingValid && !testingValid -> 
-                "Cannot train: both training and testing data have mismatched input/target row counts"
-            !trainingValid -> 
-                "Cannot train: training data input and target tables must have the same number of rows"
-            !testingValid -> 
-                "Cannot train: testing data input and target tables must have the same number of rows"
-            else -> "Cannot train: row count validation failed"
-        }
-        runAction.putValue(Action.SHORT_DESCRIPTION, runValidationMessage)
-    }
+
+    private fun currentStats() = TrainingStats(
+        trainingError = trainer.lastTrainingError,
+        trainingAccuracy = trainer.lastTrainingAccuracy,
+        testingAccuracy = trainer.lastTestingAccuracy,
+        effectiveStepSize = trainer.lastEffectiveStepSize
+    )
+
+    private val statsPanel = TrainingStatsPanel(
+        scope = this,
+        events = trainer.events,
+        iteration = { trainer.iteration },
+        resetIteration = { trainer.iteration = 0 },
+        initialStats = currentStats(),
+        settings = settings
+    )
 
     init {
-        val errorPlot = ErrorTimeSeries(trainer)
+        val errorPlot = ErrorTimeSeries(trainer.events) { trainer.iteration }
 
-        // Cancel the trainer's coroutine scope when this component is disposed
-        onWindowClose {
-            trainer.job.cancel()
-            job.cancel()
+        // The trainer can outlive these controls, so everything registered on it ends with them
+        job.invokeOnCompletion {
             errorPlot.dispose()
+            onClose()
         }
+        onWindowClose { job.cancel() }
 
         val errorPlotPanel = JPanel().apply {
             layout = MigLayout("ins 0, gap 0px 0px, fillx, wrap")
@@ -178,46 +154,23 @@ class TrainerControls(internal val trainer: SupervisedTrainer, supervisedNetwork
             add(buttonPanel, "wrap, align center, gapbottom 20px")
         }
 
-        val runTools = JPanel().apply { layout = MigLayout("nogrid, ins 4, gap 8px") }
-        stepButton = JButton(stepAction)
-        runTools.add(stepButton)
-        runStopToggleButton = ToggleButton(listOf(runAction, stopAction)).apply {
-            setAction("Run")
-            trainer.events.beginTraining.on(Dispatchers.Swing) {
-                this@TrainerControls.cursor = Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR)
-                setAction("Stop")
-            }
-            trainer.events.endTraining.on {
-                this@TrainerControls.cursor = Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR)
-                setAction("Run")
-            }
+        val runStopToggleButton = ToggleButton(listOf(runAction, stopAction))
+        fun showRunning(running: Boolean) {
+            cursor = Cursor.getPredefinedCursor(if (running) Cursor.WAIT_CURSOR else Cursor.DEFAULT_CURSOR)
+            runStopToggleButton.setAction(if (running) "Stop" else "Run")
+            stepAction.isEnabled = !running && blockedReason == null
         }
+        showRunning(trainer.isRunning)
+        trainer.events.beginTraining.on(Dispatchers.Swing) { showRunning(true) }.cancelWith(this)
+        trainer.events.endTraining.on(Dispatchers.Swing) { showRunning(false) }.cancelWith(this)
+
+        val runTools = JPanel().apply { layout = MigLayout("nogrid, ins 4, gap 8px") }
+        runTools.add(JButton(stepAction))
         runTools.add(runStopToggleButton)
         val initParamsButton = JButton(initializeParameters)
         initParamsButton.hideActionText = true
         runTools.add(initParamsButton)
         runTools.add(JButton(trainerPropsAction), "wrap")
-        val statsPanel = TrainingStatsPanel(
-            scope = this,
-            events = trainer.events,
-            iteration = { trainer.iteration },
-            resetIteration = {
-                trainer.iteration = 0
-                trainer.events.iterationReset.fire()
-            },
-            initialStats = currentStats()
-        ) {
-            with(supervisedNetwork.trainerConfig) {
-                TrainingStatsSettings(
-                    lossName = lossFunction.shortName,
-                    updateMethod = updateType.toString(),
-                    testingEnabled = testConfiguration.enabled,
-                    computeAccuracy = computeAccuracy,
-                    showStepSize = showEffectiveStepSize,
-                    stoppingCondition = stoppingCondition
-                )
-            }
-        }
         runTools.add(statsPanel)
 
         layout = MigLayout("ins 0, gap 12px 0px")
@@ -225,7 +178,44 @@ class TrainerControls(internal val trainer: SupervisedTrainer, supervisedNetwork
         add(errorPlotPanel, "grow, gapbottom 0px")
     }
 
+    private companion object {
+        const val STEP_DESCRIPTION = "Iterate training once"
+        const val RUN_DESCRIPTION = "Iterate training until stop button is pressed"
+    }
+
 }
+
+/** The run controls for a supervised network's trainer, which is made for its dialog and ends with it. */
+fun SupervisedTrainer.createControls(networkPanel: NetworkPanel) = TrainerControls(
+    trainer = this,
+    settings = {
+        with(supervisedNetwork.trainerConfig) {
+            TrainingStatsSettings(
+                lossName = lossFunction.shortName,
+                updateMethod = updateType.toString(),
+                testingEnabled = testConfiguration.enabled,
+                computeAccuracy = computeAccuracy,
+                showStepSize = showEffectiveStepSize,
+                stoppingCondition = stoppingCondition
+            )
+        }
+    },
+    editProperties = { onCommit ->
+        supervisedNetwork.trainerConfig.createEditorDialog {
+            (it.updateType as? SupervisedTrainer.UpdateMethod.Batch)?.let { batchUpdate ->
+                if (batchUpdate.batchSize !in 1..supervisedNetwork.trainingSet.size) {
+                    batchUpdate.batchSize = batchUpdate.batchSize.coerceIn(1, supervisedNetwork.trainingSet.size)
+                    showMessage("Batch size exceeds training set size; setting to ${batchUpdate.batchSize}", MessageKind.WARNING)
+                }
+            }
+            supervisedNetwork.onTrainerConfigChanged()
+            onCommit()
+        }.display()
+    },
+    markChanged = { networkPanel.networkComponent.markChanged() },
+    initParametersDescription = "Initialize weights using selected strategy and biases using randomizer from network preferences",
+    onClose = { job.cancel() }
+)
 
 /**
  * What [TrainingStatsPanel] needs from a trainer's configuration, read again on every refresh so edits to the
@@ -257,12 +247,12 @@ class TrainingStatsPanel(
 
     private data class Row(val label: String, val value: JLabel, val tooltip: String? = null)
 
-    private val iterationsValue = JLabel(iteration().toString())
-    private val trainingErrorValue = JLabel(initialStats.trainingError.format(4))
-    private val testingErrorValue = JLabel(initialStats.testingError?.format(4) ?: "N/A")
-    private val trainingAccuracyValue = JLabel(formatAccuracy(initialStats.trainingAccuracy))
-    private val testingAccuracyValue = JLabel(formatAccuracy(initialStats.testingAccuracy))
-    private val stepSizeValue = JLabel(formatStepSize(initialStats.effectiveStepSize)).apply {
+    private val iterationsValue = JLabel()
+    private val trainingErrorValue = JLabel()
+    private val testingErrorValue = JLabel()
+    private val trainingAccuracyValue = JLabel()
+    private val testingAccuracyValue = JLabel()
+    private val stepSizeValue = JLabel().apply {
         toolTipText = "RMS of the optimizer's per-parameter update last iteration. " +
             "For Adam in steady state ≈ learning rate; for SGD ≈ lr·||g||. " +
             "Near 0 ⇒ optimizer is flat-lining; very large ⇒ updates may be diverging."
@@ -294,6 +284,19 @@ class TrainingStatsPanel(
         // is refreshed again once a run ends to show the state that stopped it.
         events.endTraining.on(Dispatchers.Swing) { refresh() }.cancelWith(scope)
 
+        show(initialStats)
+    }
+
+    /**
+     * Show [stats] as they are, with a value they lack as not available, where a training report leaves such a
+     * value as it was. For the state a trainer starts in, or returns to when its parameters are re-initialized.
+     */
+    fun show(stats: TrainingStats) {
+        trainingErrorValue.text = stats.trainingError.format(4)
+        testingErrorValue.text = stats.testingError?.format(4) ?: "N/A"
+        trainingAccuracyValue.text = formatAccuracy(stats.trainingAccuracy)
+        testingAccuracyValue.text = formatAccuracy(stats.testingAccuracy)
+        stepSizeValue.text = formatStepSize(stats.effectiveStepSize)
         refresh()
     }
 
@@ -342,10 +345,12 @@ class TrainingStatsPanel(
 /**
  * Posts each training report to [target] without the trainer waiting on the EDT, until [scope] (the view's) ends; the
  * trainer outlives its views. Testing values and accuracies arrive only every few iterations, so they carry forward
- * from earlier reports instead of being lost when a later report supersedes theirs before it is shown.
+ * from earlier reports instead of being lost when a later report supersedes theirs before it is shown. Nothing
+ * carries forward across a reset of the iteration count, which can mean the trained parameters were replaced.
  */
 fun TrainerEvents.postReportsTo(scope: CoroutineScope, target: UiLatest<TrainingStats>) {
     var reported: TrainingStats? = null
+    iterationReset.onImmediate { reported = null }.cancelWith(scope)
     errorUpdated.on(Dispatchers.Unconfined) { stats ->
         val merged = reported?.let { previous ->
             stats.copy(

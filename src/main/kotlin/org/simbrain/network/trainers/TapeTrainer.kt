@@ -1,3 +1,7 @@
+/**
+ * The trainer for tape-backed op-plan models and its editable settings. The settings belong to whatever owns the
+ * model, which saves them; the trainer itself is rebuilt with the model and is never saved.
+ */
 package org.simbrain.network.trainers
 
 import kotlinx.coroutines.*
@@ -5,6 +9,50 @@ import kotlinx.coroutines.channels.Channel
 import org.simbrain.network.events.TrainerEvents
 import org.simbrain.network.events.TrainingStats
 import org.simbrain.network.llm.TinyLmModel
+import org.simbrain.util.propertyeditor.CopyableObject
+import org.simbrain.util.propertyeditor.GuiEditable
+import kotlin.random.Random
+
+class TapeTrainerConfig : CopyableObject {
+
+    var stoppingCondition by GuiEditable(
+        initValue = SupervisedTrainer.StoppingCondition(),
+        description = "Conditions for automatically stopping training. By default training runs until stopped; " +
+            "optionally stop after max iterations, error threshold, or early stopping",
+        showDetails = false,
+        order = 10,
+    )
+
+    var testConfiguration by GuiEditable(
+        initValue = SupervisedTrainer.TestConfiguration(),
+        description = "Settings for testing the model on the testing text during training, to see how well " +
+            "what it learns carries over to text it was not trained on",
+        showDetails = false,
+        order = 20,
+    )
+
+    var computeAccuracy by GuiEditable(
+        initValue = true,
+        description = "Calculate and display how often the model's most probable next token is the correct one",
+        order = 30,
+    )
+
+    var showEffectiveStepSize by GuiEditable(
+        initValue = false,
+        description = "Display the average size of the optimizer's per-parameter updates, which helps diagnose " +
+            "training that stalls or diverges",
+        order = 40,
+    )
+
+    override val name = "Trainer properties"
+
+    override fun copy() = TapeTrainerConfig().also {
+        it.stoppingCondition = stoppingCondition.copy()
+        it.testConfiguration = testConfiguration.copy()
+        it.computeAccuracy = computeAccuracy
+        it.showEffectiveStepSize = showEffectiveStepSize
+    }
+}
 
 /**
  * Trainer for tape-backed op-plan models ([TinyLmModel]): the same outer loop the
@@ -12,25 +60,28 @@ import org.simbrain.network.llm.TinyLmModel
  * conditions, test cadence, [TrainerEvents] feeding the same plots and readouts — but the
  * per-iteration body is one epoch of tape train steps over token windows instead of Smile
  * backprop over flattened one-hot rows.
+ *
+ * @param redrawParameters gives the model new parameters for [randomize]. An owner that shows the model replaces it
+ * to keep its own state in step with the redraw.
  */
-class TapeTrainer(val model: TinyLmModel) : CoroutineScope {
+class TapeTrainer(
+    val model: TinyLmModel,
+    var config: TapeTrainerConfig = TapeTrainerConfig(),
+    private val redrawParameters: () -> Unit = { model.reinitialize(Random.nextLong()) },
+) : CoroutineScope, IterativeTrainer {
 
     val job = SupervisorJob()
 
     override val coroutineContext = Dispatchers.Default + job
 
-    val events = TrainerEvents()
+    override val events = TrainerEvents()
 
     /** Token windows: input token ids paired with next-token target ids (-1 = unsupervised). */
     var trainingWindows: List<Pair<IntArray, IntArray>> = emptyList()
 
     var testingWindows: List<Pair<IntArray, IntArray>> = emptyList()
 
-    val stoppingCondition = SupervisedTrainer.StoppingCondition()
-
-    var testFrequency = 10
-
-    var computeAccuracy = true
+    val stoppingCondition get() = config.stoppingCondition
 
     var learningRate: Float
         get() = model.adam.learningRate
@@ -38,31 +89,34 @@ class TapeTrainer(val model: TinyLmModel) : CoroutineScope {
             model.adam.learningRate = value
         }
 
-    var iteration = 0
+    override var iteration = 0
         set(value) {
             field = value
             if (value == 0) {
                 events.iterationReset.fire()
-                model.adam.reset()
+                // The count can be reset from outside the task queue, so keep the optimizer whole for a train step
+                synchronized(model) { model.adam.reset() }
             }
         }
 
-    var lastTrainingError = 0.0
+    override var lastTrainingError = 0.0
         private set
 
-    var lastTrainingAccuracy: Double? = null
+    override var lastTrainingAccuracy: Double? = null
         private set
 
-    var lastTestingAccuracy: Double? = null
+    override var lastTestingAccuracy: Double? = null
         private set
+
+    override val lastEffectiveStepSize: Double? get() = model.adam.effectiveStepSize
 
     @Volatile
-    var isRunning = false
+    override var isRunning = false
         private set
 
     private val processorChannel = Channel<Pair<Task, CompletableDeferred<Unit>>>(capacity = Channel.UNLIMITED)
 
-    private enum class Task { Start, Train, Stop }
+    private enum class Task { Start, Train, Stop, Randomize }
 
     init {
         launch {
@@ -72,6 +126,7 @@ class TapeTrainer(val model: TinyLmModel) : CoroutineScope {
                         Task.Start -> startHandler()
                         Task.Train -> trainOnceHandler()
                         Task.Stop -> stopHandler()
+                        Task.Randomize -> randomizeHandler()
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -92,16 +147,33 @@ class TapeTrainer(val model: TinyLmModel) : CoroutineScope {
         return signal
     }
 
-    suspend fun startTraining() {
+    override suspend fun startTraining() {
         submitTask(Task.Start).await()
     }
 
-    suspend fun stopTraining() {
+    override suspend fun stopTraining() {
         submitTask(Task.Stop).await()
     }
 
-    suspend fun trainOnce() {
+    override suspend fun trainOnce() {
         submitTask(Task.Train).await()
+    }
+
+    override suspend fun randomize() {
+        submitTask(Task.Randomize).await()
+    }
+
+    /**
+     * A redrawn model has trained for no iterations, so the count, the optimizer, the last results and the best
+     * testing error that early stopping compares against start over.
+     */
+    private fun randomizeHandler() {
+        redrawParameters()
+        lastTrainingError = 0.0
+        lastTrainingAccuracy = null
+        lastTestingAccuracy = null
+        stoppingCondition.resetEarlyStopping()
+        iteration = 0
     }
 
     private suspend fun startHandler() {
@@ -129,6 +201,7 @@ class TapeTrainer(val model: TinyLmModel) : CoroutineScope {
             return
         }
         iteration++
+        val computeAccuracy = config.computeAccuracy
 
         var totalLoss = 0.0
         var accuracySum = 0.0
@@ -149,7 +222,9 @@ class TapeTrainer(val model: TinyLmModel) : CoroutineScope {
         lastTrainingError = totalLoss / trainingWindows.size
         lastTrainingAccuracy = if (computeAccuracy) accuracySum / trainingWindows.size else null
 
-        val shouldTest = testingWindows.isNotEmpty() && iteration % testFrequency == 0
+        val shouldTest = with(config.testConfiguration) {
+            enabled && testingWindows.isNotEmpty() && iteration % testFrequency.coerceAtLeast(1) == 0
+        }
         var testError: Double? = null
         var testAccuracy: Double? = null
         if (shouldTest) {

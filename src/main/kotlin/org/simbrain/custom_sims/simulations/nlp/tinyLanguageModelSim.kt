@@ -7,6 +7,7 @@ package org.simbrain.custom_sims.simulations.nlp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.swing.Swing
+import net.miginfocom.swing.MigLayout
 import org.json.JSONObject
 import org.simbrain.custom_sims.*
 import org.simbrain.network.NetworkComponent
@@ -28,6 +29,9 @@ import org.simbrain.world.textworld.TextWorldStatus
 import org.simbrain.world.textworld.TokenEmbeddingBuilder
 import java.awt.Dimension
 import java.io.File
+import javax.swing.JComponent
+import javax.swing.JLabel
+import javax.swing.JPanel
 import javax.swing.JScrollPane
 
 class TinyLmSimOptions(var showTransformerOptions: Boolean = true) : EditableObject {
@@ -401,26 +405,56 @@ private suspend fun SimulationScope.setupTinyLmGui(workspace: Workspace) {
     val languageModel = networkComponent.network.getModels<TinyLanguageModel>().first()
     val textWorldComponent = workspace.componentList.filterIsInstance<TextWorldComponent>().first()
 
-    fun showTextDialog(dialogTitle: String, content: String) {
-        val textArea = SimbrainTextPane().apply {
+    fun readOnlyText(content: String, width: Int = 440) = JScrollPane(
+        SimbrainTextPane().apply {
             text = content
             isEditable = false
             caretPosition = 0
-        }
-        val scrollPane = JScrollPane(
-            textArea,
-            JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
-            JScrollPane.HORIZONTAL_SCROLLBAR_NEVER,
-        ).apply {
-            preferredSize = Dimension(440, 420)
-        }
+        },
+        JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+        JScrollPane.HORIZONTAL_SCROLLBAR_NEVER,
+    ).apply {
+        preferredSize = Dimension(width, 420)
+    }
+
+    /** Builds [content] and shows it on the event thread, since the buttons that call this run off it. */
+    fun showDialog(dialogTitle: String, content: () -> JComponent) {
         swingInvokeLater {
             StandardDialog().apply {
                 title = dialogTitle
-                contentPane = scrollPane
+                contentPane = content()
                 isModal = false
                 setAsDoneDialog()
                 makeVisible()
+            }
+        }
+    }
+
+    fun showTextDialog(dialogTitle: String, content: String) = showDialog(dialogTitle) { readOnlyText(content) }
+
+    val trainingIds = languageModel.corpusTokenIds
+    val testingIds = languageModel.testCorpusTokenIds?.takeIf { it.isNotEmpty() }
+
+    /** One text of the corpus under a heading that says how much of it there is. */
+    fun corpusColumn(heading: String, ids: IntArray, windows: Int) =
+        JPanel(MigLayout("ins 0, fill, wrap 1", "[grow, fill]", "[][][grow, fill]")).apply {
+            add(Theme.sectionLabel(heading))
+            add(JLabel(
+                if (windows > 0) "${ids.size} tokens, $windows windows"
+                else "${ids.size} tokens, too few to fill a context window, so not used"
+            ))
+            add(readOnlyText(languageModel.decode(ids), width = 380))
+        }
+
+    fun showCorpusDialog() {
+        when {
+            trainingIds == null -> showTextDialog("Training text", "No training corpus")
+            testingIds == null -> showTextDialog("Training text", languageModel.decode(trainingIds))
+            else -> showDialog("Training and testing text") {
+                JPanel(MigLayout("ins 12, fill, gap 16", "[grow, fill, sg][grow, fill, sg]", "[grow, fill]")).apply {
+                    add(corpusColumn("Training text", trainingIds, languageModel.trainer.trainingWindows.size))
+                    add(corpusColumn("Testing text", testingIds, languageModel.trainer.testingWindows.size))
+                }
             }
         }
     }
@@ -436,7 +470,13 @@ private suspend fun SimulationScope.setupTinyLmGui(workspace: Workspace) {
                 toolTipText = "Open the trainer: run, stop, or step training and watch the loss curve."
             }
 
-            addButton("Reset") {
+            addButton("Reset weights") {
+                languageModel.resetWeights()
+            }.apply {
+                toolTipText = "Replace the trained weights with new random ones and start training over."
+            }
+
+            addButton("Clear context") {
                 textWorldComponent.world.text = ""
                 languageModel.clearWindow()
             }.apply {
@@ -453,11 +493,11 @@ private suspend fun SimulationScope.setupTinyLmGui(workspace: Workspace) {
                 toolTipText = "Open a list of every token the model knows."
             }
 
-            addButton("Show training text") {
-                val corpus = languageModel.corpusTokenIds?.let(languageModel::decode) ?: "No training corpus"
-                showTextDialog("Training text", corpus)
+            addButton(if (testingIds == null) "Show training text" else "Show train/test text") {
+                showCorpusDialog()
             }.apply {
-                toolTipText = "Open the full text the model was trained on."
+                toolTipText = if (testingIds == null) "Open the full text the model is trained on."
+                else "Open the text the model is trained on beside the text held back to test it."
             }
 
             addSeparator()
@@ -508,9 +548,10 @@ private val TINY_LM_SIDEBAR = """
         ## Control Panel Settings
 
         - `Train...` opens the trainer (see "Train the model" below).
-        - `Reset` clears the text, the model's context window, and the activations shown in the diagram. Trained weights are kept.
+        - `Reset weights` replaces the trained weights with new random ones and starts training over.
+        - `Clear context` clears the text, the model's context window, and the activations shown in the diagram. Trained weights are kept.
         - `Show vocabulary` displays the tokens the model recognizes.
-        - `Show training text` displays the training corpus.
+        - `Show train/test text` displays the text the model is trained on beside the text held back to test it. With no testing text it reads `Show training text`.
         - `Temperature` controls how varied the generated tokens are.
         - `Configure sampling strategy...` changes how the next token is selected.
 
@@ -546,7 +587,9 @@ private val TINY_LM_SIDEBAR = """
 
         ## Activity 1: Train the model
 
-        The model starts untrained. Click `Train...` in the control panel (or right-click the model's title tab and choose `Train...`), then click `Train` and watch the loss curve fall. Stop when it flattens. The weight tiles visibly change as training runs, and the attention deck develops structure.
+        The model starts untrained. Click `Train...` in the control panel (or right-click the model's title tab and choose `Train...`), then press the run button and watch the training error fall. Stop when it flattens. The weight tiles visibly change as training runs, and the attention deck develops structure.
+
+        Part of the text is held back for testing (see `Show train/test text`). The trainer reports error and accuracy on both texts, and plots the testing error as a second line. The testing error usually falls for a while and then climbs again as the model starts to memorize the training text rather than learn patterns that carry over: this is overfitting. To try again, press the dice button in the trainer (or `Reset weights` in the control panel) to start over from new random weights. `Trainer properties` sets how often the model is tested, whether accuracy is computed, and when training stops by itself.
 
         ## Activity 2: Generate text
 

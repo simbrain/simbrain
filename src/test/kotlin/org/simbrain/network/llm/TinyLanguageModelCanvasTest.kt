@@ -45,6 +45,9 @@ class TinyLanguageModelCanvasTest {
         rejoinVertex.x = 56.0
         rejoinVertex.y = 78.0
         teaching.learningRate = 0.005
+        teaching.trainerConfig.computeAccuracy = false
+        teaching.trainerConfig.testConfiguration.testFrequency = 3
+        teaching.trainerConfig.stoppingCondition.useEarlyStopping = true
         teaching.setContext(intArrayOf(1, 2, 3, 4))
         val decks = teaching.scene.tiles.filterIsInstance<DeckTile>()
         decks[0].selectedSlice = 2
@@ -83,6 +86,10 @@ class TinyLanguageModelCanvasTest {
         assertEquals(24, restored.trainer.trainingWindows.size, "corpus windows rebuilt from the restored corpus")
         assertEquals(6, restored.trainer.testingWindows.size)
         assertEquals(0.005f, restored.trainer.learningRate)
+        assertFalse(restored.trainerConfig.computeAccuracy)
+        assertEquals(3, restored.trainerConfig.testConfiguration.testFrequency)
+        assertTrue(restored.trainerConfig.stoppingCondition.useEarlyStopping)
+        assertSame(restored.trainerConfig, restored.trainer.config, "the rebuilt trainer reads the restored settings")
 
         restored.forwardContext()
         val original = teaching.also { it.forwardContext() }.nextTokenDistribution()
@@ -293,5 +300,55 @@ class TinyLanguageModelCanvasTest {
         assertTrue(scene.satellites.isNotEmpty())
         assertTrue(scene.satellites.none { scene.isMovable(it.tile) })
         assertTrue(scene.isMovable(scene.tile("resid0")))
+    }
+
+    @Test
+    fun `resetting the weights starts over on the same trainer and shows the new weights`() {
+        val teaching = canvasModel()
+        teaching.setCorpus(IntArray(20) { it % 5 })
+        teaching.setContext(intArrayOf(1, 2, 3))
+        val trainer = teaching.trainer
+        runBlocking { withTimeout(30_000) { repeat(3) { trainer.trainOnce() } } }
+        teaching.forwardContext()
+        teaching.gradientView = true
+        val trained = teaching.model.params.getValue("embed.table").tensor.toFloatArray()
+        val trainedDistribution = teaching.nextTokenDistribution()
+
+        runBlocking { withTimeout(30_000) { teaching.resetWeights() } }
+
+        assertSame(trainer, teaching.trainer, "an open training dialog keeps listening to the same trainer")
+        assertEquals(0, trainer.iteration)
+        assertFalse(trained.contentEquals(teaching.model.params.getValue("embed.table").tensor.toFloatArray()))
+        assertFalse(teaching.gradientView, "the gradients shown belonged to the old weights")
+        assertFalse(teaching.hasGradients)
+        assertFalse(trainedDistribution.contentEquals(teaching.nextTokenDistribution()),
+            "the diagram shows a pass over the context with the new weights")
+    }
+
+    @Test
+    fun `resetting the weights blanks the next-token probabilities the old weights produced`() {
+        val teaching = canvasModel()
+        teaching.setCorpus(IntArray(20) { it % 5 })
+        teaching.setContext(intArrayOf(1, 2, 3))
+        teaching.step()
+        assertNotNull(teaching.tokenProbabilitySnapshot)
+
+        runBlocking { withTimeout(30_000) { teaching.resetWeights() } }
+
+        assertNull(teaching.tokenProbabilitySnapshot)
+    }
+
+    @Test
+    fun `resetting the weights finishes a walk in progress first`() {
+        val teaching = canvasModel()
+        teaching.setCorpus(IntArray(20) { it % 5 })
+        teaching.stepTrainingOp()
+        assertTrue(teaching.stepWalkInProgress)
+
+        runBlocking { withTimeout(30_000) { teaching.resetWeights() } }
+
+        assertFalse(teaching.stepWalkInProgress)
+        assertEquals(0, teaching.trainer.iteration)
+        assertNotNull(teaching.stepTrainingOp(), "a new walk starts on the new weights")
     }
 }

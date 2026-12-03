@@ -226,7 +226,12 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
      */
     var nudgeAmount = NetworkPreferences.nudgeAmount
 
-    val undoManager = UndoManager().apply { onChanged = { networkComponent.markChanged() } }
+    /**
+     * Capped because one action can hold a value for every synapse of a large network, as one that sets their
+     * strengths does. Only actions that report a size count toward the cap.
+     */
+    val undoManager = UndoManager(maxBytes = Runtime.getRuntime().maxMemory() / 4)
+        .apply { onChanged = { networkComponent.markChanged() } }
 
     /**
      * Whether to display free weights (those not in a synapse group) or not.
@@ -691,21 +696,9 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
         // SynapseGroup when its last synapse goes) needs no special handling here: Network.deleteModels
         // captures it — the last member hits the isLastChildOfParent branch, which deletes and returns the
         // container — so undo restores the container and its grouping.
-        val undeleteContext = UndeleteContext(this, selectedModels)
-
-        val deletedModels = network.deleteModels(selectedModels.reversed())
+        deleteWithUndo(selectedModels) { "Delete selected objects" }
 
         selectionManager.clear()
-
-        undoManager.addUndoableAction(
-            description = "Delete selected objects",
-            undo = {
-                undeleteContext.restore(deletedModels)
-            },
-            redo = {
-                network.deleteModels(selectedModels.reversed())
-            }
-        )
 
         zoomToFit.request()
     }

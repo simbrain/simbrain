@@ -98,16 +98,51 @@ private fun didYouMean(obj: Any, key: String): String {
 /**
  * Set a property from text, converting to the type of the property. A number can be given as an expression, as in
  * `rand()*10` or `activation*2`, evaluated in [context].
+ *
+ * @param dependents asked, before the property of an object is set, for what setting it will change besides the
+ * property itself, as something that puts that back. Needed only where the change is to be undone.
+ * @return the change made, which can be taken back
  */
-fun assign(obj: Any, key: String, text: String, context: ExpressionContext = ExpressionContext { propertyValue(obj, it) }) {
+fun assign(
+    obj: Any,
+    key: String,
+    text: String,
+    context: ExpressionContext = ExpressionContext { propertyValue(obj, it) },
+    dependents: (owner: Any, property: String) -> (() -> Unit)? = { _, _ -> null }
+): PropertyChange {
     val assignment = assignment(obj, key, text, context)
     val found = assignment.property
-    if (found.useLegacySetter) {
-        assignment.mutable.invokeLegacySetter(found.owner, assignment.value)
-    } else {
-        assignment.mutable.setter.call(found.owner, assignment.value)
+    val restoreDependents = dependents(found.owner, found.name)
+    return PropertyChange(found.owner, assignment.mutable, found.useLegacySetter, found.value, assignment.value, restoreDependents)
+        .also { it.redo() }
+}
+
+/**
+ * A property that was set, with its value before and after. Redoing sets the value that was set the first time rather
+ * than working it out again, so a random value comes back as it was.
+ *
+ * @param restoreDependents puts back what setting the property changed besides the property, if anything
+ */
+class PropertyChange(
+    private val owner: Any,
+    private val property: KMutableProperty1<Any, Any?>,
+    private val useLegacySetter: Boolean,
+    private val before: Any?,
+    private val after: Any?,
+    private val restoreDependents: (() -> Unit)? = null
+) {
+
+    fun undo() {
+        write(before)
+        restoreDependents?.invoke()
     }
-    (found.owner as? EditableObject)?.onCommit()
+
+    fun redo() = write(after)
+
+    private fun write(value: Any?) {
+        if (useLegacySetter) property.invokeLegacySetter(owner, value) else property.setter.call(owner, value)
+        (owner as? EditableObject)?.onCommit()
+    }
 }
 
 /** Fail as [assign] would for this key and text, without changing anything. */

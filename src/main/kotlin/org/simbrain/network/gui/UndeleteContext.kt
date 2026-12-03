@@ -5,13 +5,19 @@
  *
  * [Network.deleteModels] is used quite a bit because undo/redo often involves deleting models.
  *
+ * [deleteWithUndo] and [recordAddition] put a deletion or an addition on the panel's undo stack. They are what anything
+ * outside the panel that removes or adds models, such as the command line, uses to stay on the same stack as the GUI.
+ *
  * Also see [NetworkModel.afterRestore]
  */
 package org.simbrain.network.gui
 
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.swing.Swing
 import kotlinx.coroutines.withContext
 import org.simbrain.network.core.*
@@ -213,4 +219,64 @@ class UndeleteContext(val networkPanel: NetworkPanel, modelsToDelete: List<Netwo
             .forEach { it.afterRestore() }
     }
 
+}
+
+/**
+ * Delete [models] and put the deletion on the undo stack. If the caller is cancelled partway, the models deleted by
+ * then are what is recorded, so a deletion that stops early can still be undone. Nothing is undone or redone while
+ * this runs.
+ *
+ * @param description what the deletion is called in the undo history, given how many of [models] were deleted
+ * @return what was deleted, which includes what went with the models, such as the synapses of a deleted neuron
+ */
+suspend fun NetworkPanel.deleteWithUndo(
+    models: List<NetworkModel>,
+    description: (count: Int) -> String
+): List<NetworkModel> = undoManager.exclusive {
+    val toDelete = models.sortedBy { updatingOrder(it) }.reversed()
+    var undeleteContext = UndeleteContext(this, toDelete)
+    val requested = mutableListOf<NetworkModel>()
+    val deletedFirst = mutableListOf<NetworkModel>()
+    try {
+        for (model in toDelete) {
+            currentCoroutineContext().ensureActive()
+            // One model's deletion is never left half done, since what it took with it is only known at the end
+            withContext(NonCancellable) { deletedFirst += network.deleteModels(listOf(model)) }
+            requested += model
+        }
+    } finally {
+        if (deletedFirst.isNotEmpty()) {
+            var deletedModels: List<NetworkModel> = deletedFirst
+            undoManager.addUndoableAction(
+                description = description(requested.size),
+                undo = { undeleteContext.restore(deletedModels) },
+                // Snapshotted again, so that the next undo restores the network as this deletion found it
+                redo = {
+                    undeleteContext = UndeleteContext(this, requested)
+                    deletedModels = network.deleteModels(requested)
+                }
+            )
+        }
+    }
+    deletedFirst
+}
+
+/**
+ * Put on the undo stack the adding of [models], which are already in the network. Undoing deletes them along with
+ * whatever has come to depend on them since, such as synapses made to an added neuron, and redoing brings all of it
+ * back.
+ */
+fun NetworkPanel.recordAddition(models: List<NetworkModel>, description: String) {
+    if (models.isEmpty()) return
+    val ordered = models.sortedBy { updatingOrder(it) }
+    var undeleteContext: UndeleteContext? = null
+    var deletedModels = emptyList<NetworkModel>()
+    undoManager.addUndoableAction(
+        description = description,
+        undo = {
+            undeleteContext = UndeleteContext(this, ordered)
+            deletedModels = network.deleteModels(ordered.reversed())
+        },
+        redo = { undeleteContext?.restore(deletedModels) }
+    )
 }

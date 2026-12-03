@@ -1,5 +1,11 @@
 /**
  * The commands available at the Simbrain command line. To add one, add a `command` block to [workspaceCommands].
+ *
+ * A command that changes what is in a network records how to take the change back on the undo stack of the network's
+ * canvas, the same stack the GUI records on, so `undo` here and Undo there work through one history in order. A new
+ * command that adds or removes models or sets properties should record through [addModels], [remove], or
+ * [recordChanges] as the existing ones do, since a change the stack does not know about leaves the actions around it
+ * undoing against a network they no longer describe.
  */
 package org.simbrain.console
 
@@ -10,9 +16,12 @@ import org.simbrain.network.connections.AllToAll
 import org.simbrain.network.connections.ConnectionStrategy
 import org.simbrain.network.connections.connectionTypes
 import org.simbrain.network.core.*
+import org.simbrain.network.gui.deleteWithUndo
+import org.simbrain.network.gui.recordAddition
 import org.simbrain.network.gui.subnetworkProtectedModels
 import org.simbrain.network.layouts.GridLayout
 import org.simbrain.network.layouts.Layout
+import org.simbrain.util.UndoManager
 import org.simbrain.util.callNoArgConstructor
 import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.workspace.*
@@ -20,6 +29,9 @@ import org.simbrain.workspace.couplings.Coupling
 
 private const val MAX_SHOWN = 50
 private const val RUN_START_TIMEOUT_MS = 5000L
+
+/** Roughly what one property change holds in an undo history: itself and its values before and after. */
+private const val BYTES_PER_PROPERTY_CHANGE = 64L
 private const val RELAYED = "This window closes when the workspace is replaced, so this is running in the Terminal tab " +
         "at the bottom of the desktop, which stays open."
 private val NEURON_TYPE_WORDS = listOf("neurons", "collection", "array")
@@ -55,6 +67,11 @@ val whereExamples = listOf(
     Example("Print the strength of the strong synapses in net1", "get net1/* strength where type=Synapse and abs(strength)>0.5"),
     Example("List what is labelled hidden layer in net1", "ls net1 where label=\"hidden layer\"")
 )
+
+/** Completes the name of a network, for commands that act on one as a whole. Declared before the commands that use it. */
+private val networkCompletion: Completer = { prior, partial ->
+    if (prior.isEmpty()) wordCandidates(networkComponents.map { it.name }, partial) else emptyList()
+}
 
 val workspaceCommands: CommandRegistry = commands {
 
@@ -259,15 +276,29 @@ val workspaceCommands: CommandRegistry = commands {
             checkedFirst.forEach { (key, value) -> checkAssignable(editableObject(node), key, value, context) }
         }
         var index = 0
-        try {
-            forEachWithProgress(nodes, "Setting") { node ->
-                val context = expressionContext(node, index++, nodes.size)
-                parsed.options.forEach { (key, value) -> assign(editableObject(node), key, value, context) }
+        val histories = undoHistoriesOf(nodes)
+        val changes = linkedMapOf<String, MutableList<PropertyChange>>()
+        var notKept = emptyList<String>()
+        holding(histories.values.toList()) {
+            try {
+                forEachWithProgress(nodes, "Setting") { node ->
+                    val context = expressionContext(node, index++, nodes.size)
+                    val made = changes.getOrPut(node.path.firstOrNull().orEmpty()) { mutableListOf() }
+                    parsed.options.forEach { (key, value) ->
+                        made += assign(editableObject(node), key, value, context, ::dependentState)
+                    }
+                }
+            } finally {
+                markChanged(nodes)
+                // What was set before a failure or a cancel is recorded too, so that it can be taken back
+                notKept = recordChanges(changes, histories, "Set ${parsed.options.keys.joinToString(", ")}")
             }
-        } finally {
-            markChanged(nodes)
         }
-        if (nodes.size == 1) "" else "Set ${nodes.size} objects."
+        listOfNotNull(
+            "Set ${nodes.size} objects.".takeIf { nodes.size > 1 },
+            "This is too much to keep for undo in ${notKept.joinToString(", ")}, so it can't be undone there."
+                .takeIf { notKept.isNotEmpty() }
+        ).joinToString("\n")
     }
 
     command(
@@ -398,8 +429,8 @@ val workspaceCommands: CommandRegistry = commands {
             Example("Change a component, then remove it without saving the change", "add neurons 2 in=net1", "rm net1 force")
         ),
         usage = "rm <path> [force] [where condition]",
-        description = "Remove models or components. There is no undo. A component with unsaved changes is only " +
-                "removed with force.",
+        description = "Remove models or components. Removing models can be undone, removing a component cannot. A " +
+                "component with unsaved changes is only removed with force.",
         completer = { prior, partial -> if (prior.isEmpty()) pathCandidates(partial) else wordCandidates(listOf("force"), partial) }
     ) { args ->
         val force = args.size > 1 && args.last() == "force"
@@ -426,6 +457,41 @@ val workspaceCommands: CommandRegistry = commands {
         manager.removeCouplings(toRemove)
         if (toRemove.isNotEmpty()) workspace.markChanged()
         "Removed ${toRemove.size} coupling(s)."
+    }
+
+    command(
+        name = "undo",
+        group = "Modify",
+        examples = listOf(
+            Example("Add neurons, then take that back", "add neurons 5 in=net1", "undo"),
+            Example("Undo the last change to net1 from anywhere", "undo net1")
+        ),
+        usage = "undo [network]",
+        description = "Take back the last change to a network. The history is the one the network's window keeps, " +
+                "so this also takes back what was done there, and Undo there takes back commands. add, connect, rm, " +
+                "and set can be undone where they act on what is in a network. randomize, clear, run, and changes " +
+                "to components and couplings cannot.",
+        completer = networkCompletion
+    ) { args ->
+        val (name, history) = undoHistory(args, "undo")
+        val undone = toTheEnd("undo") { history.undo() } ?: fail("Nothing to undo in $name.")
+        "Undid: ${undone.description}"
+    }
+
+    command(
+        name = "redo",
+        group = "Modify",
+        examples = listOf(
+            Example("Add neurons, take that back, then bring them back", "add neurons 5 in=net1", "undo", "redo"),
+            Example("Redo the last change undone in net1 from anywhere", "redo net1")
+        ),
+        usage = "redo [network]",
+        description = "Make again the last change that undo took back. A new change discards what could be redone.",
+        completer = networkCompletion
+    ) { args ->
+        val (name, history) = undoHistory(args, "redo")
+        val redone = toTheEnd("redo") { history.redo() } ?: fail("Nothing to redo in $name.")
+        "Redid: ${redone.description}"
     }
 
     command(
@@ -721,6 +787,97 @@ private fun CommandShell.markChanged(nodes: List<Node>) {
     nodes.mapNotNull { it.path.firstOrNull() }.distinct().forEach { workspace.getComponent(it)?.markChanged() }
 }
 
+/** The undo histories of the networks that [nodes] are in, by the name of their component, in name order. */
+private suspend fun CommandShell.undoHistoriesOf(nodes: List<Node>): Map<String, UndoManager> =
+    nodes.mapNotNull { it.path.firstOrNull() }.distinct().sorted().mapNotNull { name ->
+        (workspace.getComponent(name) as? NetworkComponent)?.let { panelOf(it) }?.let { name to it.undoManager }
+    }.toMap(linkedMapOf())
+
+/**
+ * Run [block] with nothing being undone or redone in [histories] meanwhile, as a change that takes a while and is
+ * recorded at its end needs. They are taken in the order given, which is by component name wherever there are
+ * several, so that two shells never wait on each other.
+ */
+private suspend fun <T> holding(histories: List<UndoManager>, block: suspend () -> T): T =
+    if (histories.isEmpty()) block() else histories.first().exclusive { holding(histories.drop(1), block) }
+
+/**
+ * Put property changes on the undo stacks of the networks they were made in, as one action for each network. Changes
+ * to anything that keeps no undo history are left out.
+ *
+ * @param changes what was set, in order, by the name of the component it is in
+ * @param histories the undo history of each network, by the name of its component
+ * @return the networks whose changes are more than their history can hold, and so were not recorded
+ */
+private fun recordChanges(
+    changes: Map<String, List<PropertyChange>>,
+    histories: Map<String, UndoManager>,
+    description: String
+): List<String> {
+    val notKept = mutableListOf<String>()
+    for ((componentName, made) in changes) {
+        val history = histories[componentName] ?: continue
+        if (made.isEmpty()) continue
+        val action = object : UndoManager.UndoableAction {
+            override val description = description
+            override val sizeBytes = made.size * BYTES_PER_PROPERTY_CHANGE
+            override suspend fun undo() = made.asReversed().forEach { it.undo() }
+            override suspend fun redo() = made.forEach { it.redo() }
+        }
+        // Checked here because a history given an action over its limit forgets everything else to make room
+        if (action.sizeBytes > history.maxBytes) notKept += componentName else history.addUndoableAction(action)
+    }
+    return notKept
+}
+
+/**
+ * What setting a property changes besides the property itself, as something that puts it back, so that undoing the
+ * set restores it too: a neuron's polarity rewrites the strengths of its outgoing synapses, and a new update rule or
+ * spike responder starts with new state variables. A property whose setter changes anything else that undo should
+ * bring back belongs here.
+ */
+private fun dependentState(owner: Any, property: String): (() -> Unit)? = when {
+    owner is Neuron && property == "polarity" -> {
+        val strengths = owner.fanOutUnsafe.values.filterNotNull().map { it to it.strength }
+        ({ strengths.forEach { (synapse, strength) -> synapse.strength = strength } })
+    }
+    owner is Neuron && property == "updateRule" -> owner.dataHolder.let { state -> { owner.dataHolder = state } }
+    owner is Synapse && property == "spikeResponder" -> owner.spikeResponderData.let { data -> { owner.spikeResponderData = data } }
+    else -> null
+}
+
+/**
+ * The undo history that `undo` or `redo` acts on, with the name of its network: that of the network given, or the one
+ * the current location is in, or the only one there is.
+ */
+private suspend fun CommandShell.undoHistory(args: List<String>, command: String): Pair<String, UndoManager> {
+    if (args.size > 1) fail("Usage: $command [network]")
+    val network = if (args.isEmpty()) {
+        networkOf(current) ?: networkComponents.singleOrNull()?.network
+            ?: fail(if (networkComponents.isEmpty()) "There is no network." else "Which network? Use cd or $command <network>.")
+    } else {
+        // A network, and not something in one, which would read as acting on the last change to that thing
+        val node = resolve(args.single())
+        (node.value as? NetworkComponent)?.network
+            ?: fail("${node.name} is not a network. $command acts on a whole network, as in $command net1.")
+    }
+    val component = networkComponents.first { it.network === network }
+    val history = panelOf(component)?.undoManager
+        ?: fail("${component.name} has no window, which is where its undo history is kept.")
+    return component.name to history
+}
+
+/**
+ * Run an undo or redo to its end. A cancel does not stop it partway, which would leave the change half made and on
+ * neither stack. It does stop if the canvas takes too long to catch up, and that is reported as what it is and not
+ * as a cancel.
+ */
+private suspend fun <T> toTheEnd(command: String, block: suspend () -> T): T = try {
+    withContext(NonCancellable) { block() }
+} catch (e: TimeoutCancellationException) {
+    fail("$command gave up waiting for the canvas, so the network may be only partly changed. Check it before going on.")
+}
+
 private fun describe(node: Node): String {
     val value = node.value
     val lines = mutableListOf("${node.name} (${value::class.simpleName})")
@@ -848,6 +1005,24 @@ private suspend fun CommandShell.targetNetwork(inPath: String?): Network {
         ?: fail(if (networkComponents.isEmpty()) "There is no network. Use add network." else "Which network? Use cd or in=<network>.")
 }
 
+/**
+ * Add [models] to [network] and record the addition, so that it can be undone.
+ *
+ * @param description what the addition is called in the undo history
+ * @return the models that went in. One the network turns down, such as a synapse between neurons that are already
+ * connected, is left out: it is not in the network, and deleting it to undo would unhook the synapse that is.
+ */
+private suspend fun CommandShell.addModels(network: Network, models: List<NetworkModel>, description: String): List<NetworkModel> {
+    val panel = panelOf(network)
+    val added = mutableListOf<NetworkModel>()
+    fun add() = models.mapNotNull { model -> network.addNetworkModelAsync(model)?.also { added += model } }
+    // Added and recorded with nothing undone in between, and before waiting for the canvas, so that a cancel while
+    // waiting leaves nothing unrecorded
+    val pending = if (panel == null) add() else panel.undoManager.exclusive { add().also { panel.recordAddition(added, description) } }
+    pending.awaitAll()
+    return added
+}
+
 private fun countFrom(words: List<String>): Int {
     if (words.size > 1) fail("Expected a count.")
     val word = words.firstOrNull() ?: return 1
@@ -871,7 +1046,7 @@ private suspend fun CommandShell.addNeurons(arguments: Arguments): String {
             options.forEach { (key, value) -> assign(this, key, value, context) }
         }
     }
-    network.addNetworkModels(neurons)
+    addModels(network, neurons, "Add ${neurons.size} neuron(s)")
     layout.setInitialLocation(neurons.topLeftLocation)
     layout.layoutNeurons(neurons)
     return "Added ${describeRange(neurons.map { it.id.orEmpty() })}."
@@ -892,8 +1067,7 @@ private suspend fun CommandShell.addCollection(arguments: Arguments): String {
             }
         }
     }
-    network.addNetworkModels(neurons)
-    network.addNetworkModel(collection)
+    addModels(network, neurons + collection, "Add neuron collection of ${neurons.size}")
     collection.layout = layout
     collection.applyLayout()
     return "Added ${collection.id} with ${neurons.size} neuron(s)."
@@ -904,7 +1078,7 @@ private suspend fun CommandShell.addArray(arguments: Arguments): String {
     val network = targetNetwork(options.remove("in"))
     val array = NeuronArray(countFrom(arguments.words.drop(1)))
     options.forEach { (key, value) -> assign(array, key, value) }
-    network.addNetworkModel(array)
+    addModels(network, listOf(array), "Add neuron array of ${array.size}")
     return "Added ${array.id} with ${array.size} node(s)."
 }
 
@@ -949,21 +1123,21 @@ private suspend fun CommandShell.connect(arguments: Arguments): String {
     if (sourceCollection != null && targetCollection != null) {
         val group = SynapseGroup(sourceCollection, targetCollection, strategy)
         group.synapses.forEachIndexed { index, synapse -> configureSynapse(synapse, synapseOptions, index, group.synapses.size) }
-        network.addNetworkModel(group)
+        addModels(network, listOf(group), "Connect neuron collections")
         return "Added ${group.id} with ${group.synapses.size} synapse(s)."
     }
     val synapses = strategy.connectNeurons(neuronsIn(sources), neuronsIn(destinations))
     synapses.forEachIndexed { index, synapse -> configureSynapse(synapse, synapseOptions, index, synapses.size) }
-    network.addNetworkModels(synapses)
-    return "Added ${synapses.size} synapse(s)."
+    val added = addModels(network, synapses, "Connect neurons")
+    return "Added ${added.size} synapse(s)."
 }
 
 /** Joins each source layer to each target layer with a weight matrix, as connecting selected arrays does in the GUI. */
-private suspend fun connectLayers(network: Network, sources: List<Layer>, targets: List<Layer>, arguments: Arguments): String {
+private suspend fun CommandShell.connectLayers(network: Network, sources: List<Layer>, targets: List<Layer>, arguments: Arguments): String {
     if (arguments.words.size > 2) fail("Arrays are joined by a weight matrix, so no strategy is used: ${arguments.words[2]}")
     val matrices = sources.flatMap { source -> targets.map { target -> WeightMatrix(source, target) } }
     matrices.forEach { matrix -> arguments.options.forEach { (key, value) -> assign(matrix, key, value) } }
-    network.addNetworkModels(matrices)
+    addModels(network, matrices, "Connect neuron arrays")
     return if (matrices.size == 1) "Added ${matrices.single().id}." else "Added ${matrices.size} weight matrices."
 }
 
@@ -1057,7 +1231,8 @@ private suspend fun CommandShell.remove(nodes: List<Node>, force: Boolean): Stri
         val models = group.map { it.value as NetworkModel }
         val protectedModels = network.subnetworkProtectedModels(models)
         if (protectedModels.isNotEmpty()) fail("${protectedModels.first().displayName} is part of a larger structure and can't be removed by itself.")
-        network.deleteModels(models)
+        val panel = panelOf(network)
+        if (panel != null) panel.deleteWithUndo(models) { "Remove $it object(s)" } else network.deleteModels(models)
     }
     components.forEach { it.close() }
     return "Removed ${nodes.size} object(s)."

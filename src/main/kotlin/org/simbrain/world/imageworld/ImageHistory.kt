@@ -117,13 +117,13 @@ class ImageHistory(
         }
     }
 
-    suspend fun undo() = lock.withLock {
+    suspend fun undo(): Unit = lock.withLock {
         discardStale()
         if (canUndo) onEdited()
         undoManager.undo()
     }
 
-    suspend fun redo() = lock.withLock {
+    suspend fun redo(): Unit = lock.withLock {
         discardStale()
         if (canRedo) onEdited()
         undoManager.redo()

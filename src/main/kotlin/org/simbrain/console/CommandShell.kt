@@ -245,6 +245,10 @@ class CommandShell(
     /** The canvas that [component] is shown on, or null if it has none, as when there is no desktop. */
     suspend fun panelOf(component: NetworkComponent): NetworkPanel? = networkPanel(component)
 
+    /** The canvas that [network] is shown on, or null if it has none. Its undo stack is where changes are recorded. */
+    suspend fun panelOf(network: Network): NetworkPanel? =
+        networkComponents.firstOrNull { it.network === network }?.let { panelOf(it) }
+
     /** Run a line, throwing a [CommandException] for a problem instead of returning it as text. */
     internal suspend fun executeOrThrow(line: String): String = runLine(line)
 
@@ -635,13 +639,15 @@ fun expandBraces(text: String): List<String> {
     return expanded
 }
 
+/** The canvas of [component], which it has, with its selection and undo history, even while its window is hidden. */
 private suspend fun desktopPanel(desktop: SimbrainDesktop?, component: NetworkComponent): NetworkPanel? {
-    if (desktop == null || !component.isGuiOn) return null
+    if (desktop == null) return null
     return (desktop.getDesktopComponent(component) as? NetworkDesktopComponent)?.networkPanel
 }
 
+/** What is selected in the network windows that are showing. A selection in a hidden window is one nobody can see. */
 private suspend fun desktopSelection(workspace: Workspace, desktop: SimbrainDesktop?): List<NetworkModel> =
-    workspace.componentList.filterIsInstance<NetworkComponent>()
+    workspace.componentList.filterIsInstance<NetworkComponent>().filter { it.isGuiOn }
         .flatMap { component -> desktopPanel(desktop, component)?.selectionManager?.selectedModels.orEmpty() }
 
 private fun globToRegex(glob: String) = Regex(

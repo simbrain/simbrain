@@ -964,7 +964,8 @@ class CommandShellTest {
 
     @Test
     fun `every example runs in a small workspace`() {
-        val needsDesktop = setOf("open")
+        // undo and redo need a network window, and their examples are run with one in CommandUndoTest
+        val needsDesktop = setOf("open", "undo", "redo")
         for (command in workspaceCommands.all.filter { it.name !in needsDesktop }) {
             for (example in command.examples) {
                 val workspace = Workspace()

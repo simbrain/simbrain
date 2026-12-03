@@ -326,6 +326,19 @@ class TinyLanguageModelCanvasTest {
     }
 
     @Test
+    fun `resetting the weights blanks the next-token probabilities the old weights produced`() {
+        val teaching = canvasModel()
+        teaching.setCorpus(IntArray(20) { it % 5 })
+        teaching.setContext(intArrayOf(1, 2, 3))
+        teaching.step()
+        assertNotNull(teaching.tokenProbabilitySnapshot)
+
+        runBlocking { withTimeout(30_000) { teaching.resetWeights() } }
+
+        assertNull(teaching.tokenProbabilitySnapshot)
+    }
+
+    @Test
     fun `resetting the weights finishes a walk in progress first`() {
         val teaching = canvasModel()
         teaching.setCorpus(IntArray(20) { it % 5 })

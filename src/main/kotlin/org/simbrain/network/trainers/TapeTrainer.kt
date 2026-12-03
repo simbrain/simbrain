@@ -94,7 +94,8 @@ class TapeTrainer(
             field = value
             if (value == 0) {
                 events.iterationReset.fire()
-                model.adam.reset()
+                // The count can be reset from outside the task queue, so keep the optimizer whole for a train step
+                synchronized(model) { model.adam.reset() }
             }
         }
 
@@ -162,12 +163,16 @@ class TapeTrainer(
         submitTask(Task.Randomize).await()
     }
 
-    /** A redrawn model has trained for no iterations, so the count, the optimizer and the last results start over. */
+    /**
+     * A redrawn model has trained for no iterations, so the count, the optimizer, the last results and the best
+     * testing error that early stopping compares against start over.
+     */
     private fun randomizeHandler() {
         redrawParameters()
         lastTrainingError = 0.0
         lastTrainingAccuracy = null
         lastTestingAccuracy = null
+        stoppingCondition.resetEarlyStopping()
         iteration = 0
     }
 

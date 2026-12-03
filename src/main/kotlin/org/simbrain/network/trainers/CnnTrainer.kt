@@ -1,3 +1,8 @@
+/**
+ * Training for convolutional pipelines: the trainer's settings, the pipeline it discovers between an input tensor
+ * and an output array, and the trainer itself, which the shared training dialog controls drive as an
+ * [IterativeTrainer].
+ */
 package org.simbrain.network.trainers
 
 import kotlinx.coroutines.*
@@ -285,6 +290,8 @@ class CnnTrainer(
                             lastTrainingError = 0.0
                             lastTrainingAccuracy = null
                             lastTestingAccuracy = null
+                            lastEffectiveStepSize = null
+                            config.stoppingCondition.resetEarlyStopping()
                             iteration = 0
                         }
                     }
@@ -367,7 +374,7 @@ class CnnTrainer(
 
         val shouldComputeTest = config.testConfiguration.enabled &&
             (testingData?.size ?: 0) > 0 &&
-            iteration % config.testConfiguration.testFrequency == 0
+            iteration % config.testConfiguration.testFrequency.coerceAtLeast(1) == 0
         val testError = if (shouldComputeTest) computeTestError() else null
         val testAccuracy = if (shouldComputeTest && config.computeAccuracy) {
             computeTestAccuracy().also { lastTestingAccuracy = it }

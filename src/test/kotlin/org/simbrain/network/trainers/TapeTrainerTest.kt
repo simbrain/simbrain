@@ -175,6 +175,39 @@ class TapeTrainerTest {
     }
 
     @Test
+    fun `randomize forgets the best testing error that early stopping compares against`() {
+        val trainer = trainer()
+        trainer.stoppingCondition.useEarlyStopping = true
+        trainer.stoppingCondition.validate(1, 1.0, 0.001)
+        trainer.stoppingCondition.validate(2, 1.0, 0.5)
+        assertEquals(
+            "Best test error: 0.001000, Patience: 1/${trainer.stoppingCondition.earlyStoppingPatience}",
+            trainer.stoppingCondition.getEarlyStoppingStatus()
+        )
+
+        runBlocking { trainer.randomize() }
+
+        assertEquals(
+            "Best test error: N/A, Patience: 0/${trainer.stoppingCondition.earlyStoppingPatience}",
+            trainer.stoppingCondition.getEarlyStoppingStatus()
+        )
+    }
+
+    @Test
+    fun `resetting the iteration count from another thread leaves a run going`() {
+        val trainer = trainer()
+        runBlocking {
+            trainer.startTraining()
+            repeat(300) {
+                trainer.iteration = 0
+                delay(1)
+            }
+            assertTrue(trainer.isRunning, "a reset landing inside an optimizer step must not fail the step")
+            trainer.stopTraining()
+        }
+    }
+
+    @Test
     fun `randomizing during a run lands between iterations and the run continues`() {
         val trainer = trainer()
         runBlocking {

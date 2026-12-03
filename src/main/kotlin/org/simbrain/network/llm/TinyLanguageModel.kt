@@ -599,6 +599,7 @@ class TinyLanguageModel @XStreamConstructor constructor() : GenerativeModel(), N
         model.reinitialize(Random.nextLong())
         gradientViewBeforeWalk = null
         if (gradientView) gradientView = false
+        tokenProbabilitySnapshot = null
         when {
             trainer.isRunning -> events.updated.fire()
             contextTokens.isNotEmpty() -> forwardContext()

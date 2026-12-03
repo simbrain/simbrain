@@ -417,11 +417,12 @@ private suspend fun SimulationScope.setupTinyLmGui(workspace: Workspace) {
         preferredSize = Dimension(width, 420)
     }
 
-    fun showDialog(dialogTitle: String, content: JComponent) {
+    /** Builds [content] and shows it on the event thread, since the buttons that call this run off it. */
+    fun showDialog(dialogTitle: String, content: () -> JComponent) {
         swingInvokeLater {
             StandardDialog().apply {
                 title = dialogTitle
-                contentPane = content
+                contentPane = content()
                 isModal = false
                 setAsDoneDialog()
                 makeVisible()
@@ -429,7 +430,7 @@ private suspend fun SimulationScope.setupTinyLmGui(workspace: Workspace) {
         }
     }
 
-    fun showTextDialog(dialogTitle: String, content: String) = showDialog(dialogTitle, readOnlyText(content))
+    fun showTextDialog(dialogTitle: String, content: String) = showDialog(dialogTitle) { readOnlyText(content) }
 
     val trainingIds = languageModel.corpusTokenIds
     val testingIds = languageModel.testCorpusTokenIds?.takeIf { it.isNotEmpty() }
@@ -449,13 +450,12 @@ private suspend fun SimulationScope.setupTinyLmGui(workspace: Workspace) {
         when {
             trainingIds == null -> showTextDialog("Training text", "No training corpus")
             testingIds == null -> showTextDialog("Training text", languageModel.decode(trainingIds))
-            else -> showDialog(
-                "Training and testing text",
+            else -> showDialog("Training and testing text") {
                 JPanel(MigLayout("ins 12, fill, gap 16", "[grow, fill, sg][grow, fill, sg]", "[grow, fill]")).apply {
                     add(corpusColumn("Training text", trainingIds, languageModel.trainer.trainingWindows.size))
                     add(corpusColumn("Testing text", testingIds, languageModel.trainer.testingWindows.size))
                 }
-            )
+            }
         }
     }
 

@@ -1,3 +1,7 @@
+/**
+ * The training dialogs for supervised and unsupervised subnetworks, and the data set panels they are built from.
+ * The supervised dialog's run controls and statistics are the shared ones in TrainerGuiComponents.kt.
+ */
 package org.simbrain.network.gui.dialogs
 
 import kotlinx.coroutines.Dispatchers

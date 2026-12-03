@@ -219,10 +219,13 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
                             supervisedNetwork.initWeights()
                             supervisedNetwork.initBiases()
                             // New parameters have trained for no iterations: the count, the optimizer (reset
-                            // with the count) and the last results start over
+                            // with the count), the last results and the best testing error that early stopping
+                            // compares against start over
                             lastTrainingError = 0.0
                             lastTrainingAccuracy = null
                             lastTestingAccuracy = null
+                            lastEffectiveStepSize = null
+                            config.stoppingCondition.resetEarlyStopping()
                             iteration = 0
                         }
                     }
@@ -314,7 +317,7 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
         lastEffectiveStepSize = if (stepParamCount > 0) sqrt(stepSquaredSum / stepParamCount) else null
         
         val shouldComputeTest = config.testConfiguration.enabled && supervisedNetwork.testingSet.size > 0 && 
-                                iteration % config.testConfiguration.testFrequency == 0
+                                iteration % config.testConfiguration.testFrequency.coerceAtLeast(1) == 0
         
         val testError = if (shouldComputeTest) {
             computeTestError()
@@ -808,6 +811,7 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
         var testFrequency by GuiEditable(
             initValue = 10,
             description = "How often to test on validation data (every N training iterations)",
+            min = 1,
             order = 2,
             conditionallyEnabledBy = TestConfiguration::enabled
         )

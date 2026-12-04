@@ -108,6 +108,7 @@ internal const val WAVE_SIZE = 25
 internal const val WAVE_SPACING = 32
 internal const val WAVE_INITIAL_CONDUCTANCE = 0.5
 private const val WAVE_MAX_CONDUCTANCE = 1.0
+private const val WAVE_WAND_RADIUS = 50
 
 /**
  * Sets every cell to its resting voltage and recovery. The rest point is where the voltage and recovery
@@ -136,6 +137,7 @@ private suspend fun SimulationScope.setUpTravelingWaves(workspace: Workspace) {
 
     withGui {
         val networkPanel = getNetworkPanel(networkComponent)
+        networkPanel.wandEventHandler.radiusOverride = WAVE_WAND_RADIUS
         val controlPanel = createControlPanel("Controls", SIM_WINDOW_GAP, SIM_WINDOW_GAP) {
             addComponent(wandToggleButton(networkPanel, "Paint",
                 "Turn on the wand to kick cells by dragging over them."))

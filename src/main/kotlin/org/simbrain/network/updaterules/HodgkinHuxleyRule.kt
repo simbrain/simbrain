@@ -1,252 +1,212 @@
+/**
+ * The Hodgkin-Huxley model of the squid giant axon, the classic conductance-based account of the action potential.
+ * Voltage uses today's convention (mV, inside relative to outside, resting near −65) and is the neuron's
+ * activation. The three gating variables live in [HodgkinHuxleyData], one set per neuron.
+ *
+ * Based on Hodgkin, A. L., & Huxley, A. F. (1952). A quantitative description of membrane current and its
+ * application to conduction and excitation in nerve. Journal of Physiology, 117(4), 500–544, with the voltage
+ * shifted to a resting potential of −65 mV as in Dayan & Abbott (2001), Theoretical Neuroscience, ch. 5.
+ */
 package org.simbrain.network.updaterules
 
 import org.simbrain.network.core.Network
 import org.simbrain.network.core.Neuron
-import org.simbrain.network.updaterules.interfaces.MembranePotentialProvider
+import org.simbrain.network.core.SpikingNeuronUpdateRule
 import org.simbrain.network.updaterules.interfaces.NoisyUpdateRule
-import org.simbrain.network.util.EmptyMatrixData
-import org.simbrain.network.util.ScalarDataHolder
+import org.simbrain.network.util.SpikingMatrixData
+import org.simbrain.network.util.SpikingScalarData
 import org.simbrain.util.UserParameter
 import org.simbrain.util.stats.ProbabilityDistribution
 import org.simbrain.util.stats.distributions.UniformRealDistribution
+import kotlin.math.abs
 import kotlin.math.exp
 
 /**
- * Hodgkin-Huxley Neuron.
+ * Hodgkin-Huxley neuron. Input and background current are injected current in µA/cm². Time is in ms.
  *
- *
- * Adapted from software written by Anthony Fodor, with help from Jonathan
- * Vickrey.
+ * Integrated by exponential Euler, as in Brian and NEURON, rather than the forward Euler most rules use: over one
+ * step the conductances are held fixed, so the voltage and each gate relax exponentially toward a target value, which
+ * is solved exactly. Forward Euler overshoots at the spike's large conductances and diverges at time steps above about
+ * 0.05 ms; this stays stable at any step, and accuracy needs a step of about 0.01 to 0.025 ms.
  */
-class HodgkinHuxleyRule : NeuronUpdateRule<HodgkinHuxleyData, EmptyMatrixData>(), NoisyUpdateRule,
-    MembranePotentialProvider {
+class HodgkinHuxleyRule : SpikingNeuronUpdateRule<HodgkinHuxleyData, SpikingMatrixData>(), NoisyUpdateRule {
 
-    override fun membranePotential(neuron: Neuron): Double = neuron.activation
-    /**
-     * Sodium Channels
-     */
-    @UserParameter(label = "Sodium channels", description = "Sodium channels", order = 1)
-    private var perNaChannels = 100f
+    @UserParameter(
+        label = "Sodium channels (%)",
+        description = "Percent of sodium channels available. 0 blocks them all, as the toxin TTX does.",
+        minimumValue = 0.0,
+        increment = 10.0,
+        order = 1
+    )
+    var sodiumChannels = 100.0
 
-    /**
-     * Potassium
-     */
-    @UserParameter(label = "Potassium channels", description = "Potassium channels", order = 2)
-    private var perKChannels = 100f
+    @UserParameter(
+        label = "Potassium channels (%)",
+        description = "Percent of potassium channels available. 0 blocks them all, as TEA does.",
+        minimumValue = 0.0,
+        increment = 10.0,
+        order = 2
+    )
+    var potassiumChannels = 100.0
 
-    /**
-     * Resting Membrane Potential
-     */
-    private val resting_v = 65.0
+    @UserParameter(
+        label = "Sodium reversal potential (mV)",
+        description = "Voltage at which no net sodium current flows.",
+        increment = 1.0,
+        order = 3
+    )
+    var sodiumReversal = 50.0
 
-    // remember that H&H voltages are -1 * present convention
-    // TODO: should eventually calculate this instead of setting it
-    // convert between internal use of V and the user's expectations
-    // the V will be membrane voltage using present day conventions
-    // see p. 505 of Hodgkin & Huxley, J Physiol. 1952, 117:500-544
-    /**
-     * Membrane Capacitance
-     */
-    var cm: Double = 1.0
+    @UserParameter(
+        label = "Potassium reversal potential (mV)",
+        description = "Voltage at which no net potassium current flows.",
+        increment = 1.0,
+        order = 4
+    )
+    var potassiumReversal = -77.0
 
-    /**
-     * Constant leak permeabilities
-     */
-    private var gk: Double
-    private var gna: Double
-    private val gl: Double
+    @UserParameter(
+        label = "Capacitance (µF/cm²)",
+        description = "Membrane capacitance. Higher capacitance makes the voltage change more slowly.",
+        minimumValue = 0.01,
+        increment = 0.1,
+        order = 5
+    )
+    var capacitance = 1.0
 
-    /**
-     * Ek-Er, Ena - Er, Eleak - Er
-     */
-    private var vk: Double
-    private var vna: Double
-    private val vl: Double
+    @UserParameter(
+        label = "Background current (µA/cm²)",
+        description = "Constant current injected into the neuron, added to its input.",
+        increment = 0.5,
+        order = 6
+    )
+    var backgroundCurrent = 0.0
 
-    /**  */
-    var temp: Double = 0.0
-
-    /**  */
-    var vClampOn: Boolean = false
-
-    /**  */
-    var vClampValue: Float = convertV(0f)
-
-    /**
-     * Noise generator.
-     */
     override var noiseGenerator: ProbabilityDistribution = UniformRealDistribution()
 
-    /**
-     * Add noise to the neuron.
-     */
     override var addNoise: Boolean = false
 
     override fun createScalarData() = HodgkinHuxleyData()
 
     context(Network)
     override fun apply(neuron: Neuron, data: HodgkinHuxleyData) {
-        // Advances the model by dt and returns the new voltage
-
-        val v = neuron.input
+        val v = neuron.activation
+        var current = neuron.input + backgroundCurrent
+        if (addNoise) {
+            current += noiseGenerator.sampleDouble()
+        }
         val rates = GatingRates(v)
-        val dh = (rates.ah * (1 - data.h) - rates.bh * data.h) * timeStep
-        val dm = (rates.am * (1 - data.m) - rates.bm * data.m) * timeStep
-        val dn = (rates.an * (1 - data.n) - rates.bn * data.n) * timeStep
+        val sodiumConductance = MAX_SODIUM_CONDUCTANCE * sodiumChannels / 100 * data.m * data.m * data.m * data.h
+        val potassiumConductance = MAX_POTASSIUM_CONDUCTANCE * potassiumChannels / 100 * data.n * data.n * data.n * data.n
+        val sodium = sodiumConductance * (v - sodiumReversal)
+        val potassium = potassiumConductance * (v - potassiumReversal)
 
-        val n4 = data.n * data.n * data.n * data.n
-        val m3h = data.m * data.m * data.m * data.h
+        // With conductances fixed over the step, the voltage relaxes toward the level where the currents balance
+        val totalConductance = sodiumConductance + potassiumConductance + LEAK_CONDUCTANCE
+        val targetV = (sodiumConductance * sodiumReversal + potassiumConductance * potassiumReversal +
+            LEAK_CONDUCTANCE * LEAK_REVERSAL + current) / totalConductance
+        val newV = targetV + (v - targetV) * exp(-timeStep * totalConductance / capacitance)
+        data.m = relax(data.m, rates.am, rates.bm)
+        data.h = relax(data.h, rates.ah, rates.bh)
+        data.n = relax(data.n, rates.an, rates.bn)
+        data.sodiumCurrent = sodium
+        data.potassiumCurrent = potassium
 
-        val naCurrent = gna * m3h * (v - vna)
-        val kCurrent = gk * n4 * (v - vk)
-        // The -1 is to correct for the fact that in the H & H paper, the currents are reversed.
-        data.naCurrent = -1 * naCurrent
-        data.kCurrent = -1 * kCurrent
-
-        val dv = -1 * timeStep * (kCurrent + naCurrent + gl * (v - vl)) / cm
-
-        neuron.activation = -1 * (v + dv + resting_v)
-        data.h += dh
-        data.m += dm
-        data.n += dn
-
-        // if (vClampOn)
-        // v = vClampValue;
-
-        // getV() converts the model's v to present day convention
+        neuron.activation = newV
+        neuron.isSpike = v < SPIKE_THRESHOLD && newV >= SPIKE_THRESHOLD
     }
 
-    // Initializer quickly hacked from old init. Zoë this is in your hands to fix! :)
-    init {
-        vna = -115.0
-        vk = 12.0
-        vl = -10.613
-        gna = (perNaChannels * 120 / 100).toDouble()
-        gk = (perKChannels * 36 / 100).toDouble()
-        gl = 0.3
+    /** A gate with opening rate [open] and closing rate [close], relaxed over one time step toward its steady state. */
+    context(Network)
+    private fun relax(gate: Double, open: Double, close: Double): Double {
+        val steadyState = open / (open + close)
+        return steadyState + (gate - steadyState) * exp(-timeStep * (open + close))
     }
 
-    override val timeType: Network.TimeType
-        get() = Network.TimeType.CONTINUOUS
+    /** A voltage from −80 to −55 mV, straddling the firing threshold, so a randomized cell may or may not fire. */
+    override fun getRandomValue(randomizer: ProbabilityDistribution?): Double = -80.0 + 25.0 * Math.random()
 
-    @get:Synchronized
-    @set:Synchronized
-    var ena: Float
-        get() = (-1 * (vna + resting_v)).toFloat()
-        set(Ena) {
-            vna = -1 * Ena - resting_v
-        }
-
-    @get:Synchronized
-    @set:Synchronized
-    var ek: Float
-        get() = (-1 * (vk + resting_v)).toFloat()
-        set(Ek) {
-            vk = -1 * Ek - resting_v
-        }
-
-    // negative values set to zero
-    @Synchronized
-    fun setPerNaChannels(perNaChannels: Float) {
-        var perNaChannels = perNaChannels
-        if (perNaChannels < 0) {
-            perNaChannels = 0f
-        }
-        this.perNaChannels = perNaChannels
-        gna = (120 * perNaChannels / 100).toDouble()
-    }
-
-    fun getPerNaChannels(): Float {
-        return perNaChannels
-    }
-
-    @Synchronized
-    fun setPerKChannels(perKChannels: Float) {
-        var perKChannels = perKChannels
-        if (perKChannels < 0) {
-            perKChannels = 0f
-        }
-        this.perKChannels = perKChannels
-        gk = (36 * perKChannels / 100).toDouble()
-    }
-
-    fun getPerKChannels(): Float {
-        return perKChannels
-    }
-
-    /**
-     * Converts a voltage from the modern convention to the convention used by
-     * the program.
-     */
-    fun convertV(voltage: Float): Float {
-        return (-1 * voltage - resting_v).toFloat()
-    }
-
-    fun get_vClampValue(): Float {
-        return (-1 * (vClampValue + resting_v)).toFloat()
-    }
-
-    fun set_vClampValue(vClampValue: Float) {
-        this.vClampValue = convertV(vClampValue)
-    }
-
-    override fun copy(): NeuronUpdateRule<*, *> {
-        val hhr = HodgkinHuxleyRule()
-        hhr.set_vClampValue(this.get_vClampValue())
-        hhr.addNoise = this.addNoise
-        hhr.cm = cm
-        hhr.ek = ek
-        hhr.ena = ena
-        hhr.noiseGenerator = this.noiseGenerator
-        hhr.setPerKChannels(this.getPerKChannels())
-        hhr.setPerNaChannels(this.getPerNaChannels())
-        hhr.temp = temp
-        hhr.vClampOn = vClampOn
-        return hhr
+    override fun copy() = HodgkinHuxleyRule().also {
+        it.sodiumChannels = sodiumChannels
+        it.potassiumChannels = potassiumChannels
+        it.sodiumReversal = sodiumReversal
+        it.potassiumReversal = potassiumReversal
+        it.capacitance = capacitance
+        it.backgroundCurrent = backgroundCurrent
+        it.addNoise = addNoise
+        it.noiseGenerator = noiseGenerator.copy()
     }
 
     override val name: String
         get() = "Hodgkin-Huxley"
 
+    override val graphicalLowerBound: Double
+        get() = -80.0
+
+    override val graphicalUpperBound: Double
+        get() = 40.0
+
+    companion object {
+        const val RESTING_POTENTIAL = -65.0
+        private const val MAX_SODIUM_CONDUCTANCE = 120.0
+        private const val MAX_POTASSIUM_CONDUCTANCE = 36.0
+        private const val LEAK_CONDUCTANCE = 0.3
+
+        /** Chosen so that the membrane rests at exactly [RESTING_POTENTIAL]. */
+        private const val LEAK_REVERSAL = -54.387
+
+        /** A spike is counted when the voltage rises through this level. */
+        private const val SPIKE_THRESHOLD = 0.0
+    }
 }
 
-/** Hodgkin and Huxley's voltage-dependent rate constants at membrane voltage [v], in the model's convention. */
+/** Hodgkin and Huxley's voltage-dependent opening (a) and closing (b) rates, per ms, at membrane voltage [v]. */
 private class GatingRates(v: Double) {
-    val ah = 0.07 * exp(v / 20)
-    val bh = 1 / (exp((v + 30) / 10) + 1)
-    val am = 0.1 * (v + 25) / (exp((v + 25) / 10) - 1)
-    val bm = 4 * exp(v / 18)
-    val an = 0.01 * (v + 10) / (exp((v + 10) / 10) - 1)
-    val bn = 0.125 * exp(v / 80)
+    val am = 0.1 * linoid(v + 40, 10.0)
+    val bm = 4 * exp(-(v + 65) / 18)
+    val ah = 0.07 * exp(-(v + 65) / 20)
+    val bh = 1 / (1 + exp(-(v + 35) / 10))
+    val an = 0.01 * linoid(v + 55, 10.0)
+    val bn = 0.125 * exp(-(v + 65) / 80)
+
+    fun steadyState(open: Double, close: Double) = open / (open + close)
 }
+
+/** x / (1 − e^(−x/k)), with its limit k at x = 0. */
+private fun linoid(x: Double, k: Double) = if (abs(x) < 1e-7) k else x / (1 - exp(-x / k))
 
 /**
- * One neuron's [HodgkinHuxleyRule] state: the voltage-dependent gating variables, which start in their steady state
- * at an arbitrary resting voltage, and the last sodium and potassium currents, for display. Kept per neuron so that
- * neurons sharing a rule object each integrate their own gates.
+ * One neuron's [HodgkinHuxleyRule] state: the gating variables, which start at their resting values, and the
+ * latest sodium and potassium currents, for display.
  */
 class HodgkinHuxleyData(
-    @UserParameter(label = "n", description = "Potassium activation gate", order = 1)
-    var n: Double = steadyState.run { an / (an + bn) },
-    @UserParameter(label = "m", description = "Sodium activation gate", order = 2)
-    var m: Double = steadyState.run { am / (am + bm) },
-    @UserParameter(label = "h", description = "Sodium inactivation gate", order = 3)
-    var h: Double = steadyState.run { ah / (ah + bh) }
-) : ScalarDataHolder {
+    @UserParameter(label = "m", description = "Sodium activation gate", order = 1)
+    var m: Double = restingRates.run { steadyState(am, bm) },
+    @UserParameter(label = "h", description = "Sodium inactivation gate", order = 2)
+    var h: Double = restingRates.run { steadyState(ah, bh) },
+    @UserParameter(label = "n", description = "Potassium activation gate", order = 3)
+    var n: Double = restingRates.run { steadyState(an, bn) },
+) : SpikingScalarData() {
 
-    @UserParameter(label = "Sodium current", displayOnly = true, order = 4)
-    var naCurrent = 0.0
+    @UserParameter(label = "Sodium current (µA/cm²)", displayOnly = true, order = 4)
+    var sodiumCurrent = 0.0
 
-    @UserParameter(label = "Potassium current", displayOnly = true, order = 5)
-    var kCurrent = 0.0
+    @UserParameter(label = "Potassium current (µA/cm²)", displayOnly = true, order = 5)
+    var potassiumCurrent = 0.0
 
-    override fun copy() = HodgkinHuxleyData(n, m, h).also {
-        it.naCurrent = naCurrent
-        it.kCurrent = kCurrent
+    /** Returns the gates to their resting values. */
+    override fun clear() {
+        m = restingRates.run { steadyState(am, bm) }
+        h = restingRates.run { steadyState(ah, bh) }
+        n = restingRates.run { steadyState(an, bn) }
+    }
+
+    override fun copy() = HodgkinHuxleyData(m, h, n).also {
+        it.sodiumCurrent = sodiumCurrent
+        it.potassiumCurrent = potassiumCurrent
     }
 
     private companion object {
-        // Arbitrary starting voltage
-        val steadyState = GatingRates(-70.0)
+        val restingRates = GatingRates(HodgkinHuxleyRule.RESTING_POTENTIAL)
     }
 }

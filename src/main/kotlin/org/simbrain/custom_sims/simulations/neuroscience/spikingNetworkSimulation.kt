@@ -1,6 +1,8 @@
 package org.simbrain.custom_sims.simulations.neuroscience
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.swing.Swing
 import org.simbrain.custom_sims.*
 import org.simbrain.network.connections.Sparse
 import org.simbrain.network.connections.polarizeSynapses
@@ -12,12 +14,16 @@ import org.simbrain.network.updaterules.IzhikevichRule
 import org.simbrain.network.updaterules.SpikingThresholdRule
 import org.simbrain.network.updaterules.activity_generators.SinusoidalRule
 import org.simbrain.plot.rasterchart.RasterPlotComponent
+import org.simbrain.util.cancelWith
 import org.simbrain.util.place
 import org.simbrain.util.showChoice
 import org.simbrain.util.showNumericInputDialog
 import org.simbrain.util.stats.distributions.NormalDistribution
 import org.simbrain.util.stats.distributions.PoissonDistribution
 import kotlin.math.sqrt
+
+/** Above this many neurons, synapses start out shown only while spiking, since drawing them all is cluttered and slow. */
+private const val SPIKING_ONLY_NEURON_THRESHOLD = 200
 
 /**
  * A simulation of a spiking network with a raster plot that can be customized for exploration.
@@ -110,8 +116,16 @@ val spikingNetworkSimulation = newSim {
     workspace.addWorkspaceComponent(rasterPlot)
 
     withGui {
-        getNetworkPanel(networkComponent).synapseSpikingOnlyVisible = true
+        val networkPanel = getNetworkPanel(networkComponent)
+        networkPanel.synapseSpikingOnlyVisible = numNeurons > SPIKING_ONLY_NEURON_THRESHOLD
         val controlPanel = createControlPanel("Controls", SIM_WINDOW_GAP, SIM_WINDOW_GAP) {
+            val spikingOnlyBox = addCheckBox("Synapses only when spiking", networkPanel.synapseSpikingOnlyVisible,
+                toolTip = "Show each synapse only while its source neuron spikes.") { checked ->
+                networkPanel.synapseSpikingOnlyVisible = checked
+            }
+            // Keep the box in step with the same setting in the network window's View menu
+            network.events.synapseSpikingOnlyVisibilityChanged.on(Dispatchers.Swing) { spikingOnlyBox.isSelected = it }
+                .cancelWith(networkPanel.viewScope)
             addButton("Randomize activations") {
                 neuronCollection.randomize()
             }.apply {
@@ -313,6 +327,9 @@ val spikingNetworkSimulation = newSim {
 
         The control panel provides several ways to explore network dynamics:
 
+        - `Synapses only when spiking`: Show each synapse only while its source neuron spikes, so you can watch spikes
+          travel through the network. It starts on for networks of more than 200 neurons.
+
         - `Randomize activations`: Resets all neuron activations to random values, giving you a new starting point to observe how the network evolves.
 
         - `Sparsity`: Adjusts the connectivity density of the network (values ranging from 0.0 to 1.0). Note: The network is rebuilt when you change this parameter.
@@ -349,8 +366,7 @@ val spikingNetworkSimulation = newSim {
 
         ## Explore further
 
-        IMPORTANT NOTE: Press `5` or on the neuron display window, click `View` then `Toggle Weight Visibility` to toggle weight visibility connections, and increase performance and run simulation. Bring them
-        back when simulation is paused to edit and see spikes more clearly.
+        - Check `Synapses only when spiking` and run the network to watch spikes travel along synapses.
 
         - Press `k` periodically to clear activation.
 

@@ -1,14 +1,13 @@
 package org.simbrain.custom_sims.simulations.neuroscience
 
-import kotlinx.coroutines.Job
 import org.simbrain.custom_sims.*
+import org.simbrain.network.NetworkComponent
 import org.simbrain.network.connections.RandomWeightInitializer
 import org.simbrain.network.connections.Sparse
 import org.simbrain.network.core.NeuronCollection
 import org.simbrain.network.core.SynapseGroup
 import org.simbrain.network.core.addNeuronCollection
 import org.simbrain.network.gui.ForceSpikeAction
-import org.simbrain.network.gui.dialogs.NetworkPreferences
 import org.simbrain.network.spikeresponders.JumpAndDecay
 import org.simbrain.network.spikeresponders.ShortTermPlasticity
 import org.simbrain.network.updaterules.IntegrateAndFireRule
@@ -18,6 +17,7 @@ import org.simbrain.util.math.SimbrainMath
 import org.simbrain.util.place
 import org.simbrain.util.stats.ProbabilityDistribution
 import org.simbrain.util.stats.distributions.LogNormalDistribution
+import org.simbrain.workspace.Workspace
 import kotlin.math.sqrt
 import kotlin.random.Random
 
@@ -32,7 +32,7 @@ import kotlin.random.Random
  * @author Zoë Tosi
  * @author Jeff Yoshimi
  */
-val corticalLayers = newSim {
+val corticalLayers = newSim("cortical_layers") {
 
     // Location and scale params for lognormal dist of all synapse groups
     var exlocation = 0.0
@@ -221,28 +221,7 @@ val corticalLayers = newSim {
 
     buildNetwork()
 
-    withGui {
-        val previousSelectedWandIndex = NetworkPreferences.wandPalette.selectedIndex
-        var unregisterRestoreWandListener: Job? = null
-        unregisterRestoreWandListener = workspace.events.workspaceCleared.on {
-            val restorePalette = NetworkPreferences.wandPalette
-            val restoredIndex = previousSelectedWandIndex.coerceIn(0, (restorePalette.actions.size - 1).coerceAtLeast(0))
-            restorePalette.selectAction(restoredIndex)
-            NetworkPreferences.wandPalette = restorePalette
-            unregisterRestoreWandListener?.cancel()
-            unregisterRestoreWandListener = null
-        }
-
-        // Make sure the force spike wand tool is present and selected
-        val palette = NetworkPreferences.wandPalette
-        var forceSpikeIndex = palette.actions.indexOfFirst { it is ForceSpikeAction }
-        if (forceSpikeIndex < 0) {
-            palette.addAction(ForceSpikeAction())
-            forceSpikeIndex = palette.actions.lastIndex
-        }
-        palette.selectAction(forceSpikeIndex)
-        NetworkPreferences.wandPalette = palette
-    }
+    setUpCorticalLayersWand(workspace)
 
     addSidebarInfo(
         """
@@ -315,7 +294,7 @@ val corticalLayers = newSim {
 
         1. Click `Run` to start the simulation.
         
-        2. Use the `wand` tool with the `Force spike` action to force spikes in `Layer 5/6`. Few spikes in the other layers should be observed.
+        2. Use the `wand` tool to force spikes in `Layer 5/6`. In this simulation the wand always forces spikes. Few spikes in the other layers should be observed.
         
         3. Use the wand on `Layer 4`. A burst of activity in `Layer 2/3` should then be observed, followed by a burst of activity in `Layer 5/6`, consistent with known connectivity.
         
@@ -339,4 +318,12 @@ val corticalLayers = newSim {
   
         """.trimIndent()
     )
+}.registerReopenFunction { workspace -> setUpCorticalLayersWand(workspace) }
+
+/** Makes the wand force spikes in this network, whatever is chosen in the user's palette. */
+private suspend fun SimulationScope.setUpCorticalLayersWand(workspace: Workspace) {
+    val networkComponent = workspace.componentList.filterIsInstance<NetworkComponent>().first()
+    withGui {
+        getNetworkPanel(networkComponent).wandEventHandler.actionOverride = ForceSpikeAction()
+    }
 }

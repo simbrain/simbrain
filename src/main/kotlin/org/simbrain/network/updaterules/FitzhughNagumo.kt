@@ -30,15 +30,16 @@ class FitzhughNagumo : SpikingNeuronUpdateRule<FitzHughData, FitzHughMatrixData>
     private var iBg = 0.0
 
     /**
-     * Threshold value to signal a spike. KEEP
+     * A spike is recorded on the step the voltage rises through this value. The default, 1, is the peak of the
+     * voltage nullcline's middle branch, so a cell past it is on the excited branch and fires fully.
      */
     @UserParameter(
         label = "Spike threshold",
-        description = "Threshold value to signal a spike.",
+        description = "A spike is recorded when the voltage rises through this value.",
         increment = .1,
         order = 5
     )
-    var threshold = 1.9
+    var threshold = 1.0
 
     /**
      * Noise generator.
@@ -88,6 +89,7 @@ class FitzhughNagumo : SpikingNeuronUpdateRule<FitzHughData, FitzHughMatrixData>
         copy.b = b
         copy.c = c
         copy.threshold = threshold
+        copy.iBg = iBg
         copy.addNoise = addNoise
         copy.noiseGenerator = noiseGenerator.copy()
         return copy
@@ -136,11 +138,7 @@ class FitzhughNagumo : SpikingNeuronUpdateRule<FitzHughData, FitzHughMatrixData>
 
         v = clip(v, -1000.0, 1000.0)
 
-        if (v >= threshold) {
-            return Triple(true, v, w)
-        } else {
-            return Triple(false, v, w)
-        }
+        return Triple(initV < threshold && v >= threshold, v, w)
     }
 
     override fun createScalarData(): FitzHughData {
@@ -150,8 +148,6 @@ class FitzhughNagumo : SpikingNeuronUpdateRule<FitzHughData, FitzHughMatrixData>
     override fun createMatrixData(size: Int): FitzHughMatrixData {
         return FitzHughMatrixData(size)
     }
-
-    override fun getRandomValue(randomizer: ProbabilityDistribution?): Double = 2 * (threshold - c) * Math.random() + c
 
     fun getiBg(): Double {
         return iBg

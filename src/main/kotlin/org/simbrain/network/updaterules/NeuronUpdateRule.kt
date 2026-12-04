@@ -254,6 +254,7 @@ val scalarUpdateRules = listOf(
     DecayRule::class.java,
     FitzhughNagumo::class.java,
     GELU::class.java,
+    HodgkinHuxleyRule::class.java,
     IACRule::class.java,
     IntegrateAndFireRule::class.java,
     IzhikevichRule::class.java,

@@ -139,6 +139,7 @@ val simulations = dir("Simulations", alphabetical = true ) {
         dir("Neurons") {
             item("Spiking neuron") { spikingNeuron }
             item("Spiking neurons two inputs") { spikingNeuronTwoInputs }
+            item("Hodgkin-Huxley neuron") { hodgkinHuxleyNeuron }
         }
         dir("Synapses") {
             item("Spike responders") { spikeResponderSim }

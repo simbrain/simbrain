@@ -49,6 +49,8 @@ grep: "RULE_LIST" "network/updaterules/"  # Check UI availability
 - `RULE_LIST` - Features available in UI (only add features in this list)
 - `createAction(...)` - Menu/toolbar actions
 
+Before concluding that a class lacks an interface or capability, check its supertypes. Base classes often supply it, sometimes from another package: every spiking rule gets `MembranePotentialProvider` from `SpikingNeuronUpdateRule` in `network/core`, so a search of `network/updaterules/` alone misses them.
+
 ## Code Conventions
 
 - Prefer Kotlin to Java

@@ -90,6 +90,30 @@ class WandEventHandler(val networkPanel: NetworkPanel) : PDragSequenceEventHandl
     }
 
     /**
+     * An action this panel's wand applies in place of the palette's, set by a simulation that needs a particular
+     * tool. The user's saved palette is untouched; while this is set, choosing an action in the palette and Shift
+     * have no effect in this panel. Not saved.
+     */
+    var actionOverride: WandAction? = null
+        set(value) {
+            field = value
+            if (networkPanel.mouseCursor === MouseCursor.Wand) refreshCursor()
+        }
+
+    /**
+     * A brush radius in pixels for this panel's wand in place of the action's own, set by a simulation whose layout
+     * calls for a particular size. The user's saved palette is untouched; while this is set, the palette's radius has
+     * no effect in this panel. Not saved.
+     */
+    var radiusOverride: Int? = null
+        set(value) {
+            field = value
+            if (networkPanel.mouseCursor === MouseCursor.Wand) refreshCursor()
+        }
+
+    private val WandAction.brushRadius: Int get() = radiusOverride ?: radius
+
+    /**
      * The action the cursor shows: that of the stroke in progress, or between strokes the one a stroke begun now
      * would apply. Without a secondary action Shift changes nothing.
      */
@@ -97,7 +121,9 @@ class WandEventHandler(val networkPanel: NetworkPanel) : PDragSequenceEventHandl
         get() = if (strokeInProgress) {
             strokeAction
         } else {
-            (if (cursorShowsSecondary) wandPalette.secondaryAction else null) ?: wandPalette.selectedAction
+            actionOverride
+                ?: (if (cursorShowsSecondary) wandPalette.secondaryAction else null)
+                ?: wandPalette.selectedAction
         }
 
     /**
@@ -107,7 +133,7 @@ class WandEventHandler(val networkPanel: NetworkPanel) : PDragSequenceEventHandl
      */
     fun refreshCursor() {
         val action = cursorAction ?: return
-        MouseCursor.Wand.update(action.color, action.radius)
+        MouseCursor.Wand.update(action.color, action.brushRadius)
         if (networkPanel.mouseCursor === MouseCursor.Wand) networkPanel.cursor = MouseCursor.Wand.cursor
     }
 
@@ -169,7 +195,7 @@ class WandEventHandler(val networkPanel: NetworkPanel) : PDragSequenceEventHandl
      */
     private fun applyUnderBrush(event: PInputEvent) {
         val action = strokeAction ?: return
-        val baseRadius = action.radius
+        val baseRadius = action.brushRadius
         // Scale radius by inverse of zoom so cursor size matches effect area
         val viewScale = networkPanel.canvas.camera.viewScale
         val radius = baseRadius / viewScale

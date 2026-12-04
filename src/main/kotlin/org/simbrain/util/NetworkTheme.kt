@@ -78,7 +78,7 @@ object NetworkTheme {
         excitatorySynapse = Color(0xC0392B),
         inhibitorySynapse = Color(0x2C6FB5),
         zeroWeight = Color(0xBFBFBF),
-        spiking = Color(0xDB5A00),
+        spiking = Color(0xEAB308),
         groupArrow = Color(0x2E9B3D),
         connectorArrow = Color(0xB86E00),
         weightMatrixBoundary = Color(0xB86E00),

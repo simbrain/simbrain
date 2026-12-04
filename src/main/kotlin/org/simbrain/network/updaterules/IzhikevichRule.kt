@@ -157,9 +157,8 @@ class IzhikevichRule : SpikingNeuronUpdateRule<IzhikevichScalarData, IzhikevichM
         return IzhikevichState(value, false, newRecovery)
     }
 
-    // Equal chance of spiking or not spiking, taking on any value between
-    // the resting potential and the threshold if not.
-    override fun getRandomValue(randomizer: ProbabilityDistribution?): Double = 2 * (threshold - c) * Math.random() + c
+    /** A voltage anywhere between the reset value and the spike peak. */
+    override fun getRandomValue(randomizer: ProbabilityDistribution?): Double = (threshold - c) * Math.random() + c
 
     fun getiBg(): Double {
         return backgroundCurrent

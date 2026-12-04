@@ -1,6 +1,7 @@
 /**
  * Model-level coverage for [GapJunction]: symmetric currents pulled during buffered update, inert and
- * disabled behavior, duplicate rejection, endpoint-delete cascade, and XML round-tripping.
+ * disabled behavior, duplicate rejection, endpoint-delete cascade, XML round-tripping, and coupling of spiking
+ * rules.
  */
 package org.simbrain.network.core
 
@@ -11,6 +12,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.simbrain.network.updaterules.ContinuousSigmoidalData
 import org.simbrain.network.updaterules.ContinuousSigmoidalRule
+import org.simbrain.network.updaterules.FitzhughNagumo
+import org.simbrain.network.updaterules.IntegrateAndFireRule
+import org.simbrain.network.updaterules.IzhikevichRule
 
 class GapJunctionTest {
 
@@ -171,5 +175,42 @@ class GapJunctionTest {
             1e-12,
             "the restored junction must conduct"
         )
+    }
+
+    @Test
+    fun `spiking rules whose activation is the voltage conduct through a junction`() {
+        for (rule in listOf(FitzhughNagumo(), IzhikevichRule(), IntegrateAndFireRule())) {
+            val net = Network()
+            val a = Neuron(rule.copy()).apply { activation = -50.0 }
+            val b = Neuron(rule.copy()).apply { activation = -70.0 }
+            val junction = GapJunction(a, b, 0.5)
+            net.addNetworkModelsAsync(a, b, junction)
+
+            assertTrue(junction.isActive, "${rule.name} should expose a membrane potential")
+            assertEquals(0.5 * (-70.0 - -50.0), junction.currentInto(a), 1e-12)
+        }
+    }
+
+    @Test
+    fun `a fitzhugh nagumo spike spreads to a coupled neighbor but not an uncoupled one`() {
+        fun peakOfNeighbor(conductance: Double): Double {
+            val net = Network()
+            net.timeStep = 0.1
+            val a = Neuron(FitzhughNagumo())
+            val b = Neuron(FitzhughNagumo())
+            val junction = GapJunction(a, b, conductance).apply { isEnabled = false }
+            net.addNetworkModelsAsync(a, b, junction)
+            repeat(5000) { net.update() }
+            a.activation = 1.5
+            junction.isEnabled = true
+            var peak = Double.NEGATIVE_INFINITY
+            repeat(1000) {
+                net.update()
+                peak = maxOf(peak, b.activation)
+            }
+            return peak
+        }
+        assertTrue(peakOfNeighbor(1.0) > 1.0, "the neighbor should spike")
+        assertTrue(peakOfNeighbor(0.0) < 0.0, "an uncoupled neighbor should stay at rest")
     }
 }

@@ -148,6 +148,7 @@ val simulations = dir("Simulations", alphabetical = true ) {
         dir("Gap junctions") {
             item("Gap junction basics") { gapJunctionBasics }
             item("Coupled sheet (retina)") { coupledSheet }
+            item("Traveling waves") { travelingWaves }
         }
         dir("Networks") {
             item("Spiking network") { spikingNetworkSimulation }

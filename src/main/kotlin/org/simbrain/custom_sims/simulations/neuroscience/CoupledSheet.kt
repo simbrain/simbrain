@@ -155,6 +155,8 @@ val coupledSheet = newSim("gap_junction_coupled_sheet") {
         - In game mode, light just the ring of cells around the blind spot, then raise `Conductance`. The circled
           cell gets dimmer, not brighter. Why? Where does the current go?
         - Try `Simulations > Neuroscience > Gap junctions > Gap junction basics` to see how two coupled cells behave.
+        - Try `Simulations > Neuroscience > Gap junctions > Traveling waves` to see what happens when the cells can
+          spike.
 
         # References
 
@@ -252,7 +254,8 @@ private suspend fun SimulationScope.setUpCoupledSheet(workspace: Workspace) {
     withGui {
         val networkPanel = getNetworkPanel(networkComponent)
         val controlPanel = createControlPanel("Controls", SIM_WINDOW_GAP, SIM_WINDOW_GAP) {
-            addComponent(paintLightButton(networkPanel))
+            addComponent(wandToggleButton(networkPanel, "Paint light",
+                "Turn on the wand to paint light onto the light cells. Hold Shift while painting to erase."))
             addSlider("Conductance", 0.0, MAX_CONDUCTANCE, junctions.firstOrNull()?.conductance ?: INITIAL_CONDUCTANCE, 0.5,
                 toolTip = "Conductance of every gap junction. At 0 the horizontal cells are uncoupled.") { g ->
                 junctions.forEach { it.conductance = g }
@@ -298,11 +301,11 @@ private suspend fun SimulationScope.setUpCoupledSheet(workspace: Workspace) {
 }
 
 /**
- * Turns the network's wand on and off, so painting light is offered on screen rather than left to the `d` key. It
- * follows the network's mode, so it pops up again when the student presses `s` or picks another tool.
+ * Turns the network's wand on and off, so painting is offered on screen rather than left to the `d` key. It follows
+ * the network's mode, so it pops up again when the student presses `s` or picks another tool.
  */
-private fun paintLightButton(networkPanel: NetworkPanel) = JToggleButton("Paint light").apply {
-    toolTipText = "Turn on the wand to paint light onto the light cells. Hold Shift while painting to erase."
+internal fun wandToggleButton(networkPanel: NetworkPanel, text: String, toolTip: String) = JToggleButton(text).apply {
+    toolTipText = toolTip
     isSelected = networkPanel.mouseCursor == MouseEventHandler.MouseCursor.Wand
     addActionListener {
         if (isSelected) {

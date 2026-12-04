@@ -1,3 +1,8 @@
+/**
+ * The convolutional neural network, a subnetwork around a pipeline of tensor layers and arrays, and what describes
+ * one before it is made: [ConvolutionalNeuralNetwork.CreationTemplate], which builds the whole pipeline, and
+ * [CnnPreset], the ready-made arrangements of layers it can start from.
+ */
 package org.simbrain.network.subnetworks
 
 import kotlinx.coroutines.Dispatchers
@@ -6,6 +11,7 @@ import org.simbrain.network.trainers.CnnTrainerConfig
 import org.simbrain.network.trainers.TrainingDataset
 import org.simbrain.network.trainers.createSimpleTensorClassificationDataset
 import org.simbrain.network.trainers.splitDataSet
+import org.simbrain.util.UserParameter
 import org.simbrain.util.copy
 import org.simbrain.util.copyFrom
 import org.simbrain.util.stats.ProbabilityDistribution
@@ -242,4 +248,120 @@ class ConvolutionalNeuralNetwork(
     }
 
     private val config get() = trainerConfig
+
+    /**
+     * Describes a convolutional neural network to create, pipeline and all: an input tensor layer, conv and pool
+     * layers, a flatten layer, dense layers, and an output array.
+     */
+    class CreationTemplate : NetworkModelTemplate {
+
+        @UserParameter(
+            label = "Preset",
+            description = "A ready-made arrangement of layers. Choosing one replaces the layers there were.",
+            order = 10
+        )
+        var preset = CnnPreset.SMALL
+            set(value) {
+                field = value
+                tensorLayers = value.tensorLayers()
+                denseLayers = value.denseLayers
+            }
+
+        @UserParameter(label = "Height", description = "Height of the input", minimumValue = 1.0, order = 20)
+        var height = 28
+
+        @UserParameter(label = "Width", description = "Width of the input", minimumValue = 1.0, order = 30)
+        var width = 28
+
+        @UserParameter(label = "Channels", description = "Number of channels of the input", minimumValue = 1.0, order = 40)
+        var channels = 1
+
+        @UserParameter(label = "Outputs", description = "Number of output neurons", minimumValue = 1.0, order = 50)
+        var outputs = 10
+
+        /**
+         * The conv and pool layers, from the input on. A dialog sets them one by one; where there is only text to
+         * go by, as at the command line, they are those of [preset].
+         */
+        var tensorLayers: List<AttachedModelTemplate<TensorLayer>> = preset.tensorLayers()
+
+        /** The number of neurons in each dense layer between the flatten layer and the output. */
+        var denseLayers: List<Int> = preset.denseLayers
+
+        override fun create(network: Network): ConvolutionalNeuralNetwork {
+            require(height > 0 && width > 0 && channels > 0) {
+                "The input needs a height, a width and a number of channels of 1 or more."
+            }
+            require(tensorLayers.isNotEmpty()) { "A convolutional neural network needs at least one conv or pool layer." }
+            require(outputs > 0) { "The number of output neurons must be 1 or more." }
+            denseLayers.forEachIndexed { index, size ->
+                require(size > 0) { "Dense layer ${index + 1} needs 1 or more neurons." }
+            }
+
+            val location = network.placementManager.insertionLocation
+            val input = TensorLayer(TensorShape(height, width, channels)).apply {
+                label = "Input"
+                isClamped = true
+                setLocation(location.x, location.y)
+            }
+            // Each layer is made from the one before it, which also places it above that one
+            var lastTensor = input
+            tensorLayers.forEachIndexed { index, layer ->
+                val stage = try {
+                    layer.create(lastTensor).first() as TensorLayer
+                } catch (e: IllegalArgumentException) {
+                    throw IllegalArgumentException("Tensor layer ${index + 1} can't be made: ${e.message}")
+                }
+                stage.label = (if (layer is PoolLayerTemplate) "Pool" else "Conv") + (index + 1)
+                lastTensor = stage
+            }
+            var lastArray = (FlattenLayerTemplate().create(lastTensor).first() as NeuronArray).apply { label = "Flatten" }
+            val arrays = denseLayers.mapIndexed { index, size -> "Dense${index + 1}" to size } + ("Output" to outputs)
+            for ((label, size) in arrays) {
+                val array = NeuronArray.CreationTemplate().apply { numNodes = size }.create(lastArray).first() as NeuronArray
+                array.label = label
+                lastArray = array
+            }
+            return ConvolutionalNeuralNetwork(input, lastArray)
+        }
+    }
+}
+
+/**
+ * A ready-made arrangement of the layers of a convolutional neural network.
+ */
+enum class CnnPreset(private val label: String) {
+
+    SMALL("Small") {
+        override fun tensorLayers() = listOf(
+            ConvLayerTemplate().apply { numFilters = 8 },
+            PoolLayerTemplate(),
+            ConvLayerTemplate().apply { numFilters = 16 },
+            PoolLayerTemplate()
+        )
+
+        override val denseLayers = emptyList<Int>()
+    },
+
+    /** The layers of LeNet-5, with padding in the first layer so that it takes a 28 by 28 input. */
+    LENET("LeNet") {
+        override fun tensorLayers() = listOf(
+            ConvLayerTemplate().apply { numFilters = 6; kernelSize = 5; activation = TensorActivation.TANH },
+            PoolLayerTemplate().apply { poolingType = PoolingType.AVERAGE },
+            ConvLayerTemplate().apply {
+                numFilters = 16; kernelSize = 5; padding = Padding.VALID; activation = TensorActivation.TANH
+            },
+            PoolLayerTemplate().apply { poolingType = PoolingType.AVERAGE }
+        )
+
+        override val denseLayers = listOf(120, 84)
+    };
+
+    /** The conv and pool layers, as new templates each time, since whoever asks may go on to edit them. */
+    abstract fun tensorLayers(): List<AttachedModelTemplate<TensorLayer>>
+
+    /** The number of neurons in each dense layer. */
+    abstract val denseLayers: List<Int>
+
+    override fun toString() = label
 }

@@ -26,6 +26,7 @@ import org.simbrain.network.smile.SimbrainClassifier
 import org.simbrain.network.smile.classifiers.KNNClassifier
 import org.simbrain.network.smile.classifiers.SVMClassifier
 import org.simbrain.network.subnetworks.BackpropNetwork
+import org.simbrain.network.subnetworks.ConvolutionalNeuralNetwork
 import org.simbrain.network.subnetworks.FeedForward
 import org.simbrain.network.subnetworks.Hopfield
 import org.simbrain.network.updaterules.LinearRule
@@ -590,6 +591,36 @@ class CommandShellTest {
         val svm = classifierOf("add classifier classifierType.kernelType=linear classifierType.C=10") as SVMClassifier
         assertEquals(SVMClassifier.KernelType.Linear, svm.kernelType)
         assertEquals(10.0, svm.C)
+    }
+
+    @Test
+    fun `add cnn makes the whole pipeline of its preset for the input and outputs given`() {
+        val shell = shellWithNetwork()
+        shell.run("add cnn height=8 width=8 channels=3 outputs=4")
+        val small = shell.network().allModels.filterIsInstance<ConvolutionalNeuralNetwork>().single()
+        assertEquals(TensorShape(8, 8, 3), small.inputTensorLayer.shape)
+        assertEquals(
+            listOf(TensorShape(8, 8, 8), TensorShape(4, 4, 8), TensorShape(4, 4, 16), TensorShape(2, 2, 16)),
+            small.modelList.all.filterIsInstance<TensorLayer>().filterNot { it === small.inputTensorLayer }.map { it.shape }
+        )
+        assertEquals(listOf(64, 4), small.modelList.all.filterIsInstance<NeuronArray>().map { it.size })
+
+        shell.run("add cnn preset=lenet")
+        val lenet = shell.network().allModels.filterIsInstance<ConvolutionalNeuralNetwork>().first { it !== small }
+        assertEquals(listOf(400, 120, 84, 10), lenet.modelList.all.filterIsInstance<NeuronArray>().map { it.size })
+        assertEquals(
+            listOf("Input", "Conv1", "Pool2", "Conv3", "Pool4"),
+            lenet.modelList.all.filterIsInstance<TensorLayer>().map { it.label }
+        )
+    }
+
+    @Test
+    fun `add cnn with an input too small for its layers says which layer can't be made`() {
+        val shell = shellWithNetwork()
+        val before = shell.network().allModels.toSet()
+        assertTrue(shell.run("add cnn preset=lenet height=8 width=8").startsWith("Tensor layer 3 can't be made: "))
+        assertEquals(before, shell.network().allModels.toSet())
+        assertEquals("add cnn preset=LeNet ", shell.complete("add cnn preset=le").line)
     }
 
     @Test

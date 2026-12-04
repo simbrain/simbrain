@@ -24,6 +24,8 @@ import org.simbrain.network.core.attachedModelTypes
 import org.simbrain.network.core.networkModelTypes
 import org.simbrain.network.gui.dialogs.LayeredNetworkCreationPanel
 import org.simbrain.network.subnetworks.BackpropNetwork
+import org.simbrain.network.subnetworks.CnnPreset
+import org.simbrain.network.subnetworks.ConvolutionalNeuralNetwork
 import org.simbrain.network.subnetworks.FeedForward
 import org.simbrain.network.subnetworks.LayerType
 import org.simbrain.network.subnetworks.Subnetwork
@@ -188,6 +190,34 @@ class ModelCreationTest {
             dialog.okButton.doClick()
         }
         assertEquals(listOf("Input layer needs a whole number of neurons, 1 or more."), problems)
+        assertTrue(panel.network.allModels.isEmpty())
+    }
+
+    @Test
+    fun `choosing a preset in the convolutional network dialog replaces its layers`() {
+        val panel = newPanel()
+        val type = networkModelTypes.first { it.typeName == "cnn" }
+        onSwing {
+            val dialog = panel.createModelCreationDialog(type)
+            dialog.contentPane.descendants<JComboBox<*>>().first().selectedItem = CnnPreset.LENET
+            dialog.okButton.doClick()
+        }
+        val network = panel.network.allModels.single() as ConvolutionalNeuralNetwork
+        assertEquals(listOf(400, 120, 84, 10), network.modelList.all.filterIsInstance<NeuronArray>().map { it.size })
+    }
+
+    @Test
+    fun `a convolutional network dialog with a field that is not a number says so and stays open`() {
+        val panel = newPanel()
+        val type = networkModelTypes.first { it.typeName == "cnn" }
+        val problems = mutableListOf<String>()
+        onSwing {
+            val dialog = panel.createModelCreationDialog(type) { problems += it }
+            // The input shape is the first three fields
+            dialog.contentPane.descendants<JTextField>().first().text = "x"
+            dialog.okButton.doClick()
+        }
+        assertEquals(listOf("Invalid input shape."), problems)
         assertTrue(panel.network.allModels.isEmpty())
     }
 

@@ -329,6 +329,8 @@ val workspaceCommands: CommandRegistry = commands {
                 "add tensor height=8 width=8 label=image", "add conv from=net1/image numFilters=4 label=features",
                 "add pool from=net1/features label=pooled", "add flatten from=net1/pooled label=flat",
                 "add array 3 from=net1/flat"),
+            Example("Add a whole convolutional network from a preset, for 28 by 28 images and 10 classes",
+                "add cnn preset=lenet height=28 width=28 outputs=10"),
             Example("Add a time series plot named plot2", "add timeseries plot2"),
             Example("Build a small network from scratch and give it random activations", "add network demo", "add neurons 10 in=demo", "set demo/Neuron_* activation=rand()")
         ),

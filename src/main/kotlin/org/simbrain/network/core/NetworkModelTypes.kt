@@ -16,6 +16,7 @@ import org.simbrain.network.smile.ClassifierNetwork
 import org.simbrain.network.subnetworks.BPTTNetwork
 import org.simbrain.network.subnetworks.BackpropNetwork
 import org.simbrain.network.subnetworks.CompetitiveNetwork
+import org.simbrain.network.subnetworks.ConvolutionalNeuralNetwork
 import org.simbrain.network.subnetworks.FeedForward
 import org.simbrain.network.subnetworks.Hopfield
 import org.simbrain.network.subnetworks.RestrictedBoltzmannMachine
@@ -75,6 +76,9 @@ val networkModelTypes: List<NetworkModelType> = listOf(
         "competitive", "competitive network", "a competitive network", isSubnetwork = true,
         helpUrl = "https://docs.simbrain.net/docs/network/neurongroups/competitive.html"
     ) { CompetitiveNetwork.CompetitiveCreator() },
+    NetworkModelType("cnn", "convolutional neural network", "a convolutional neural network", isSubnetwork = true) {
+        ConvolutionalNeuralNetwork.CreationTemplate()
+    },
     NetworkModelType("feedforward", "feed forward network", "a feed forward network", isSubnetwork = true) {
         FeedForward.CreationTemplate()
     },

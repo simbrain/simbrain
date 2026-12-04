@@ -10,10 +10,12 @@ import org.simbrain.network.NetworkComponent
 import org.simbrain.network.connections.ConnectionStrategy
 import org.simbrain.network.connections.RandomWeightInitializer
 import org.simbrain.network.core.*
+import org.simbrain.network.gui.dialogs.CnnCreationPanel
 import org.simbrain.network.gui.dialogs.LayeredNetworkCreationPanel
 import org.simbrain.network.gui.dialogs.PercentExcitatoryPanel
 import org.simbrain.network.gui.dialogs.SynapseAdjustmentPanel
 import org.simbrain.network.gui.dialogs.createTestInputPanel
+import org.simbrain.network.subnetworks.ConvolutionalNeuralNetwork
 import org.simbrain.network.subnetworks.LayeredNetworkTemplate
 import org.simbrain.network.gui.dialogs.text.TextDialog
 import org.simbrain.network.gui.nodes.SynapseGroupNode
@@ -97,6 +99,7 @@ private class TemplateEditor(val component: JPanel, val commit: () -> Unit)
  */
 private fun templateEditor(template: NetworkModelTemplate, onResize: () -> Unit): TemplateEditor = when (template) {
     is LayeredNetworkTemplate -> LayeredNetworkCreationPanel(template, onResize).let { TemplateEditor(it, it::commit) }
+    is ConvolutionalNeuralNetwork.CreationTemplate -> CnnCreationPanel(template).let { TemplateEditor(it, it::commit) }
     else -> AnnotatedPropertyEditor(listOf(template)).let { editor -> TemplateEditor(editor) { editor.commitChanges() } }
 }
 

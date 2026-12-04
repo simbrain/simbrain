@@ -887,21 +887,6 @@ class NetworkActions(val networkPanel: NetworkPanel) {
         networkPanel.showNetworkDebugInfoDialog()
     }
 
-    private fun addSubnetAction(name: String, createDialog: (NetworkPanel) -> StandardDialog) = networkPanel.createAction(
-        name = "$name...",
-        description = "Add $name to network",
-    ) {
-        with(createDialog(networkPanel)) {
-            pack()
-            setLocationRelativeTo(networkPanel)
-            isVisible = true
-
-            // Not sure why call below needed, but for some reason the ok button
-            // sometimes goes out of focus when creating a new dialog.
-            rootPane.defaultButton = okButton
-        }
-    }
-
     private fun addNeuronCollectionAction() = networkPanel.createAction(
         name = "Add neuron collection...",
         description = "Add a neuron collection to network (g)",
@@ -938,12 +923,10 @@ class NetworkActions(val networkPanel: NetworkPanel) {
         }.display()
     }
 
-    /** The subnetworks in [networkModelTypes], and the one whose dialog is built by hand, in alphabetical order. */
+    /** The subnetworks in [networkModelTypes], in alphabetical order. */
     val newNetworkActions
-        get() = (
-            networkModelTypes.filter { it.isSubnetwork }.map(::modelCreationAction) +
-                addSubnetAction("Convolutional neural network") { CnnCreationDialog(networkPanel) }
-        ).sortedBy { (it.getValue(Action.NAME) as String).lowercase() }
+        get() = networkModelTypes.filter { it.isSubnetwork }.map(::modelCreationAction)
+            .sortedBy { (it.getValue(Action.NAME) as String).lowercase() }
 
     fun applyConnectionAction(strategy: ConnectionStrategy): AbstractAction {
         return networkPanel.createConditionallyEnabledAction(

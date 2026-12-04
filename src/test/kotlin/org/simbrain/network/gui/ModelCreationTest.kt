@@ -175,13 +175,16 @@ class ModelCreationTest {
         val panel = newPanel()
         val type = networkModelTypes.first { it.typeName == "feedforward" }
         val problems = mutableListOf<String>()
+        var closed = false
         onSwing {
             val dialog = panel.createModelCreationDialog(type) { problems += it }
+            dialog.addCloseTask { closed = true }
             dialog.contentPane.descendants<LayeredNetworkCreationPanel.LayerCreationPanel>().last()
                 .descendants<JTextField>().single().text = "many"
             dialog.okButton.doClick()
         }
         assertEquals(listOf("Input layer needs a whole number of neurons, 1 or more."), problems)
+        assertEquals(false, closed)
         assertTrue(panel.network.allModels.isEmpty())
     }
 

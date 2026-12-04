@@ -216,9 +216,10 @@ enum class LayerType(
 
         /** @throws IllegalArgumentException if no type has the name given, ignoring case */
         fun named(name: String): LayerType = entries.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
-            ?: throw IllegalArgumentException(
-                "Unknown layer type: $name. Options: ${entries.joinToString(", ") { it.name.lowercase() }}"
-            )
+            ?: throw IllegalArgumentException("Unknown layer type: $name. Options: $optionNames")
+
+        /** The names a type can be given by, for a message. */
+        val optionNames: String get() = entries.joinToString(", ") { it.name.lowercase() }
     }
 }
 
@@ -242,10 +243,17 @@ data class LayerList(val layers: List<LayerSpec>) : TextValue {
 
     override fun fromText(text: String) = LayerList(
         text.split(",").mapIndexed { index, part ->
+            require(part.isNotBlank()) {
+                "Layers are written with a comma between them and none left empty, as in 4,6:sigmoid,2."
+            }
             val size = part.substringBefore(":").trim().toIntOrNull() ?: throw IllegalArgumentException(
                 "A layer is written as its number of neurons, with a type if wanted, as in 6 or 6:sigmoid: $part"
             )
-            LayerSpec(size, if (":" in part) LayerType.named(part.substringAfter(":")) else usualType(index))
+            val typeName = part.substringAfter(":", "")
+            require(":" !in part || typeName.isNotBlank()) {
+                "A layer type is missing after the colon in ${part.trim()}. Options: ${LayerType.optionNames}"
+            }
+            LayerSpec(size, if (":" in part) LayerType.named(typeName) else usualType(index))
         }
     )
 

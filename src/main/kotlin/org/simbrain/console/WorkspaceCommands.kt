@@ -21,6 +21,7 @@ import org.simbrain.network.connections.connectionTypes
 import org.simbrain.network.core.*
 import org.simbrain.network.gui.deleteWithUndo
 import org.simbrain.network.gui.addWithUndo
+import org.simbrain.network.gui.makeAndAddWithUndo
 import org.simbrain.network.gui.subnetworkProtectedModels
 import org.simbrain.network.layouts.GridLayout
 import org.simbrain.network.layouts.Layout
@@ -343,12 +344,17 @@ val workspaceCommands: CommandRegistry = commands {
             val templateType = prior.firstOrNull()?.let(::templateType)
             val attachedTypes = prior.firstOrNull()?.let(::attachedTypes).orEmpty()
             val startsFromAnother = attachedTypes.isNotEmpty() && (templateType == null || fromPath(prior) != null)
+            // in= and from= are not used together, and a kind that only starts from another never takes in=
+            val standsAlone = templateType != null || prior.firstOrNull()?.let(::normalized) in ARRAY_WORDS
+            val takesIn = fromPath(prior) == null && (attachedTypes.isEmpty() || standsAlone)
+            val takesFrom = attachedTypes.isNotEmpty() && prior.none { it.startsWith("in=", ignoreCase = true) }
             when {
                 prior.isEmpty() -> wordCandidates(addableTypes(), partial)
                 partial.startsWith("in=", ignoreCase = true) ->
-                    wordCandidates(networkComponents.map { it.name }, partial.substringAfter("=")).map { Candidate("in=${it.text}") }
-                partial.startsWith("from=", ignoreCase = true) && attachedTypes.isNotEmpty() ->
-                    pathCandidates(partial.substringAfter("=")).map { Candidate("from=${it.text}", it.suffix) }
+                    if (!takesIn) emptyList()
+                    else wordCandidates(networkComponents.map { it.name }, partial.substringAfter("=")).map { Candidate("in=${it.text}") }
+                partial.startsWith("from=", ignoreCase = true) ->
+                    if (!takesFrom) emptyList() else sourceCandidates(attachedTypes, partial)
                 startsFromAnother -> attachedSettingCandidates(attachedTypes, prior, partial)
                 templateType != null -> settingCandidates(templateType.newTemplate(), MODEL_OPTIONS, prior, partial)
                 else -> emptyList()
@@ -359,7 +365,7 @@ val workspaceCommands: CommandRegistry = commands {
         val type = parsed.words.firstOrNull() ?: fail("Usage: add <type> [count or name]. Types: ${addableTypes().joinToString(", ")}")
         val attachedTypes = attachedTypes(type)
         when {
-            "from" in parsed.options -> addFromSource(type, attachedTypes, parsed)
+            fromKey(parsed.options) != null -> addFromSource(type, attachedTypes, parsed)
             normalized(type) in setOf("neuron", "neurons") -> addNeurons(parsed)
             normalized(type) == "collection" -> addCollection(parsed)
             normalized(type) in ARRAY_WORDS -> addArray(parsed)
@@ -1041,6 +1047,16 @@ private fun attachedTypes(word: String): List<AttachedModelType<*>> {
 private fun fromPath(words: List<String>): String? =
     words.lastOrNull { it.startsWith("from=", ignoreCase = true) }?.substringAfter("=")
 
+/** The option that is from=, however its letters are cased, or null. */
+private fun fromKey(options: Map<String, String>): String? = options.keys.firstOrNull { it.equals("from", ignoreCase = true) }
+
+/** Paths for from=, leaving out a model that none of [types] can start from. What holds other models stays in. */
+private fun CommandShell.sourceCandidates(types: List<AttachedModelType<*>>, partial: String): List<Candidate> =
+    pathCandidates(partial.substringAfter("=")).filter { candidate ->
+        val value = resolveQuietly(candidate.text).singleOrNull()?.value
+        value == null || childrenOf(value) != null || types.any { it.sourceType.isInstance(value) }
+    }.map { Candidate("from=${it.text}", it.suffix) }
+
 /**
  * The kind of model that [word] names and that add makes from a template, by the name of the kind or its label in
  * full. A neuron array is not one of them: it is added by its size.
@@ -1138,7 +1154,10 @@ private fun CommandShell.attachedSettingCandidates(
     partial: String
 ): List<Candidate> {
     val source = fromPath(prior)?.let { resolveQuietly(it).singleOrNull() }
-        ?: return if ("=" in partial) emptyList() else looseMatches(listOf("from"), partial).map { Candidate(it, "=") }
+    if (source == null) {
+        val canGiveFrom = "=" !in partial && prior.none { it.startsWith("in=", ignoreCase = true) }
+        return if (canGiveFrom) looseMatches(listOf("from"), partial).map { Candidate(it, "=") } else emptyList()
+    }
     val creation = types.firstNotNullOfOrNull { it.startingFrom(source.value) } ?: return emptyList()
     return settingCandidates(creation.template, listOf("label"), prior, partial)
 }
@@ -1160,7 +1179,8 @@ private suspend fun CommandShell.addFromSource(
         fail("$typeWord does not start from another model. Those that do: ${attachedModelTypes.joinToString(", ") { it.typeName }}")
     }
     val options = arguments.options.toMutableMap()
-    val source = resolve(options.remove("from")!!)
+    val fromPath = options.remove(fromKey(options)!!)!!
+    val source = resolve(fromPath)
     val network = networkOf(source) ?: fail("${source.name} is not in a network.")
     if ("in" in options) fail("What is added from ${source.name} goes in its network, so in= is not used with from=.")
     val (type, creation) = types.firstNotNullOfOrNull { type -> type.startingFrom(source.value)?.let { type to it } }
@@ -1170,30 +1190,42 @@ private suspend fun CommandShell.addFromSource(
         if (it.isEmpty()) "It has no settings, though a label and other properties of the model itself can be given."
         else "Settings, with their defaults: $it. A label and other properties of the model itself can be given too."
     }
-    // An array is added by its size wherever it comes from
-    if (type.typeName == "array" && arguments.words.size == 2 && findProperty(template, "numNodes") != null) {
-        assign(template, "numNodes", arguments.words[1])
+    val sizeProperty = findProperty(template, "numNodes").takeIf { type.typeName == "array" }
+    if (sizeProperty != null && arguments.words.size > 1) {
+        // An array is added by its size wherever it comes from
+        val size = countFrom(arguments.words.drop(1))
+        if (options.keys.any { findProperty(template, it)?.name == sizeProperty.name }) {
+            fail("Give the size of the array once, as a number or as ${sizeProperty.name}=.")
+        }
+        assign(template, sizeProperty.name, size.toString())
     } else if (arguments.words.size > 1) {
         fail("${type.typeName} takes its settings by name, as in key=value. $settings")
     }
     val modelOptions = applySettings(template, options)
-    val models = try {
-        creation.create()
-    } catch (e: IllegalArgumentException) {
-        fail(e.message ?: "The ${type.label} could not be created.")
+    // Making the models hooks them to the source, so they are made only once nothing can change the network, and
+    // are deleted again if they are not going to be added
+    val make: suspend () -> List<NetworkModel> = {
+        if (resolveQuietly(fromPath).none { it.value === source.value }) fail("${source.name} is no longer there.")
+        val models = try {
+            creation.create()
+        } catch (e: IllegalArgumentException) {
+            fail(e.message ?: "The ${type.label} could not be created.")
+        }
+        val model = models.first()
+        try {
+            modelOptions.keys.firstOrNull { findProperty(model, it) == null }
+                ?.let { fail("${type.typeName} has no setting $it. $settings") }
+            modelOptions.forEach { (key, value) -> assign(model, key, value) }
+        } catch (e: Exception) {
+            models.asReversed().forEach { it.delete() }
+            throw e
+        }
+        models
     }
-    val model = models.first()
-    try {
-        modelOptions.keys.firstOrNull { findProperty(model, it) == null }
-            ?.let { fail("${type.typeName} has no setting $it. $settings") }
-        modelOptions.forEach { (key, value) -> assign(model, key, value) }
-    } catch (e: Exception) {
-        // What connects the new model is already hooked to the one it starts from
-        models.asReversed().forEach { it.delete() }
-        throw e
-    }
-    addModels(network, models, "Add ${type.label} from ${(source.value as? NetworkModel)?.id ?: source.name}")
-    return "Added ${models.joinToString(" and ") { it.id.orEmpty() }}."
+    val description = "Add ${type.label} from ${(source.value as? NetworkModel)?.id ?: source.name}"
+    val added = panelOf(network)?.makeAndAddWithUndo(description, make)
+        ?: make().filter { network.addNetworkModelAsync(it)?.also { adding -> adding.await() } != null }
+    return "Added ${added.joinToString(" and ") { it.id.orEmpty() }}."
 }
 
 private suspend fun CommandShell.targetNetwork(inPath: String?): Network {

@@ -110,7 +110,8 @@ Give a network node a `ShapeCaption` only when its drawing hides its shape, as w
 
 **Adding a kind of network model that starts from one already there (a layer that a tensor layer feeds):**
 1. Give it a template implementing `AttachedModelTemplate<S>`, where `S` is the kind of model it starts from. Its `create(source)` returns the new model, placed beside the source with `placeAfter`, and then what connects the two
-2. Add it to `attachedModelTypes` in `network/core/AttachedModelTypes.kt`. That gives it an item in the context menu of every node of the source's kind, a dialog for its settings, and `add <type> from=<path>` at the command line, all with undo
+2. Add it to `attachedModelTypes` in `network/core/AttachedModelTypes.kt`. That gives it a dialog for its settings and `add <type> from=<path>` at the command line, with undo, and an item in the context menu of tensor layer and neuron array nodes
+3. For a source of another kind, have its node add `networkPanel.attachedModelActions(model)` to its context menu, as `TensorNode` does
 
 ## User-Editable Properties
 

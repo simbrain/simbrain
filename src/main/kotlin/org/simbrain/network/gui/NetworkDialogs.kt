@@ -146,8 +146,10 @@ fun NetworkPanel.attachedModelActions(source: NetworkModel): List<AbstractAction
                 }
             } else {
                 type.startingFrom(source)?.let { creation ->
-                    attachedModels(creation, type) { showMessage(it, MessageKind.ERROR) }
-                        ?.let { addWithUndo(it, attachedModelDescription(type, source)) }
+                    // Made once nothing else can change the network, since making hooks the models to the source
+                    makeAndAddWithUndo(attachedModelDescription(type, source)) {
+                        attachedModels(creation, type) { showMessage(it, MessageKind.ERROR) }.orEmpty()
+                    }
                 }
             }
         }

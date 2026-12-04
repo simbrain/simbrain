@@ -91,6 +91,22 @@ internal fun LocatableModel.placeAfter(source: LocatableModel) {
     setLocation(source.locationX, source.locationY - DISTANCE_FROM_SOURCE)
 }
 
+/**
+ * Make what connects a new model to the one it starts from. A connector hooks itself to both ends before it is
+ * fully made, so if making it fails, [unhook] has to take it off the source again. Running out of room for its
+ * weights is reported as a setting that can't be used.
+ */
+internal inline fun <C : NetworkModel> connecting(unhook: () -> Unit, make: () -> C): C = try {
+    make()
+} catch (e: Throwable) {
+    unhook()
+    when (e) {
+        is NegativeArraySizeException, is OutOfMemoryError ->
+            throw IllegalArgumentException("A layer of that size is too large to make.", e)
+        else -> throw e
+    }
+}
+
 class ConvLayerTemplate : AttachedModelTemplate<TensorLayer> {
     @UserParameter(label = "Filter size", description = "Spatial size of each filter", minimumValue = 1.0, order = 1)
     var kernelSize = 3
@@ -117,7 +133,10 @@ class ConvLayerTemplate : AttachedModelTemplate<TensorLayer> {
         val target = TensorLayer(source.shape.convOutputShape(kernelSize, stride, padding, numFilters))
         target.activationFunction = activation
         target.placeAfter(source)
-        return listOf(target, ConvolutionConnector(source, target, kernelSize, numFilters, stride, padding))
+        val connector = connecting({ source.outgoingTensorConnectors.removeAll { it.target === target } }) {
+            ConvolutionConnector(source, target, kernelSize, numFilters, stride, padding)
+        }
+        return listOf(target, connector)
     }
 }
 
@@ -136,7 +155,10 @@ class PoolLayerTemplate : AttachedModelTemplate<TensorLayer> {
     override fun create(source: TensorLayer): List<NetworkModel> {
         val target = TensorLayer(source.shape.poolOutputShape(poolSize, stride))
         target.placeAfter(source)
-        return listOf(target, PoolingConnector(source, target, poolSize, stride, poolingType))
+        val connector = connecting({ source.outgoingTensorConnectors.removeAll { it.target === target } }) {
+            PoolingConnector(source, target, poolSize, stride, poolingType)
+        }
+        return listOf(target, connector)
     }
 }
 
@@ -148,6 +170,9 @@ class FlattenLayerTemplate : AttachedModelTemplate<TensorLayer> {
     override fun create(source: TensorLayer): List<NetworkModel> {
         val target = NeuronArray(source.shape.size)
         target.placeAfter(source)
-        return listOf(target, FlattenConnector(source, target))
+        val connector = connecting({ source.outgoingFlattenConnectors.removeAll { it.target === target } }) {
+            FlattenConnector(source, target)
+        }
+        return listOf(target, connector)
     }
 }

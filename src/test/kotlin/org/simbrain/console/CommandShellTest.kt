@@ -715,6 +715,72 @@ class CommandShellTest {
     }
 
     @Test
+    fun `completion does not offer from and in together, or a model that can't be started from`() {
+        val shell = shellWithNetwork()
+        shell.run("add tensor height=4 width=4 label=image")
+        shell.run("add array 6")
+        fun unchanged(line: String) = assertEquals(line, shell.complete(line).line, line)
+        unchanged("add array 3 in=net1 ")
+        unchanged("add conv from=net1/TensorLayer_1 in=")
+        unchanged("add conv in=")
+        unchanged("add conv from=net1/NeuronA")
+        assertEquals("add array from=net1/NeuronArray_1 ", shell.complete("add array from=net1/NeuronA").line)
+        assertEquals("add array 3 in=net1 ", shell.complete("add array 3 in=ne").line)
+    }
+
+    @Test
+    fun `from is taken however its letters are cased`() {
+        val shell = shellWithNetwork()
+        shell.run("add tensor height=4 width=4 label=image")
+        assertEquals("Added TensorLayer_2 and ConvolutionConnector_1.", shell.run("add conv From=net1/image"))
+        assertEquals("add pool FROM=net1/image poolSize=", shell.complete("add pool FROM=net1/image poolS").line)
+    }
+
+    @Test
+    fun `the size of an array added from another is checked as it is for any array`() {
+        val shell = shellWithNetwork()
+        shell.run("add array 6")
+        val first = shell.network().getModels<NeuronArray>().single()
+        val before = shell.network().allModels.toSet()
+        assertEquals("Count must be a positive whole number: 0", shell.run("add array 0 from=net1/NeuronArray_1"))
+        assertEquals("Count must be a positive whole number: abc", shell.run("add array abc from=net1/NeuronArray_1"))
+        assertEquals("Expected a count.", shell.run("add array 3 4 from=net1/NeuronArray_1"))
+        assertEquals(
+            "Give the size of the array once, as a number or as numNodes=.",
+            shell.run("add array 3 numNodes=5 from=net1/NeuronArray_1")
+        )
+        assertEquals("A neuron array needs 1 or more nodes.", shell.run("add array numNodes=0 from=net1/NeuronArray_1"))
+        assertEquals(before, shell.network().allModels.toSet())
+        assertTrue(first.outgoingConnectors.isEmpty())
+    }
+
+    @Test
+    fun `a layer too large to make is refused and nothing is left hooked to the model it would start from`() {
+        val shell = shellWithNetwork()
+        shell.run("add tensor height=1 width=1 label=dot")
+        val dot = shell.network().getModels<TensorLayer>().single()
+        val before = shell.network().allModels.toSet()
+        assertEquals(
+            "A layer of that size is too large to make.",
+            shell.run("add conv from=net1/dot kernelSize=46341 numFilters=1")
+        )
+        assertTrue(dot.outgoingTensorConnectors.isEmpty())
+        assertEquals(before, shell.network().allModels.toSet())
+    }
+
+    @Test
+    fun `a pooling window that does not fit its input is refused`() {
+        val shell = shellWithNetwork()
+        assertEquals(
+            "Tensor layer 4 can't be made: A pooling window of 2 does not fit an input of 1x1",
+            shell.run("add cnn preset=lenet height=10 width=10")
+        )
+        shell.run("add tensor height=1 width=1 label=dot")
+        assertEquals("A pooling window of 2 does not fit an input of 1x1", shell.run("add pool from=net1/dot"))
+        assertTrue(shell.network().getModels<TensorLayer>().single().outgoingTensorConnectors.isEmpty())
+    }
+
+    @Test
     fun `an enum value can be given as the name of its constant or as it is shown`() {
         val template = ConvLayerTemplate()
         assign(template, "padding", "valid")

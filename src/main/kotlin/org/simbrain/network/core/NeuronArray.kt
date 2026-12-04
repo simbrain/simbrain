@@ -373,6 +373,7 @@ class NeuronArray(inputSize: Int) : ArrayLayer(inputSize), EditableObject, Attri
          * @return the created neuron array
          */
         fun create(): NeuronArray {
+            require(numNodes > 0) { "A neuron array needs 1 or more nodes." }
             return NeuronArray(numNodes)
         }
 
@@ -382,7 +383,10 @@ class NeuronArray(inputSize: Int) : ArrayLayer(inputSize), EditableObject, Attri
         override fun create(source: NeuronArray): List<NetworkModel> {
             val target = create()
             target.placeAfter(source)
-            return listOf(target, WeightMatrix(source, target))
+            val weights = connecting({ source.outgoingConnectors.removeAll { it.target === target } }) {
+                WeightMatrix(source, target)
+            }
+            return listOf(target, weights)
         }
 
         override val name = "Neuron array"

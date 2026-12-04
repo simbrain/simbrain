@@ -17,6 +17,7 @@ import org.simbrain.network.core.NetworkModelType
 import org.simbrain.network.core.AttachedModelTemplate
 import org.simbrain.network.core.AttachedModelType
 import org.simbrain.network.core.ConvolutionConnector
+import org.simbrain.network.core.FlattenConnector
 import org.simbrain.network.core.NeuronArray
 import org.simbrain.network.core.TensorLayer
 import org.simbrain.network.core.TensorShape
@@ -32,8 +33,10 @@ import org.simbrain.network.subnetworks.Subnetwork
 import org.simbrain.network.updaterules.LinearRule
 import org.simbrain.network.updaterules.SigmoidalRule
 import org.simbrain.util.StandardDialog
+import org.simbrain.util.awaitUntil
 import java.awt.Component
 import java.awt.Container
+import java.awt.event.ActionEvent
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 import javax.swing.Action
@@ -207,18 +210,80 @@ class ModelCreationTest {
     }
 
     @Test
-    fun `a convolutional network dialog with a field that is not a number says so and stays open`() {
+    fun `layers changed by hand in the convolutional network dialog are the ones built, also after choosing the preset already shown`() {
+        val panel = newPanel()
+        val type = networkModelTypes.first { it.typeName == "cnn" }
+        onSwing {
+            val dialog = panel.createModelCreationDialog(type)
+            val content = dialog.contentPane
+            content.descendants<JButton>().first { it.text == "+ Add dense layer" }.doClick()
+            content.descendants<JTextField>().first { it.text == "128" }.text = "7"
+            content.descendants<JButton>().first { it.text == "Remove" }.doClick()
+            // Choosing what is already chosen is still reported by the box as a choice
+            content.descendants<JComboBox<*>>().first().selectedItem = CnnPreset.SMALL
+            dialog.okButton.doClick()
+        }
+        val network = panel.network.allModels.single() as ConvolutionalNeuralNetwork
+        assertEquals(listOf("Input", "Pool1", "Conv2", "Pool3"), network.modelList.all.filterIsInstance<TensorLayer>().map { it.label })
+        assertEquals(listOf("Flatten", "Dense1", "Output"), network.modelList.all.filterIsInstance<NeuronArray>().map { it.label })
+        assertEquals(7, network.modelList.all.filterIsInstance<NeuronArray>().first { it.label == "Dense1" }.size)
+    }
+
+    @Test
+    fun `a convolutional network dialog with a field that is not a number says which and stays open`() {
         val panel = newPanel()
         val type = networkModelTypes.first { it.typeName == "cnn" }
         val problems = mutableListOf<String>()
+        var closed = false
         onSwing {
             val dialog = panel.createModelCreationDialog(type) { problems += it }
+            dialog.addCloseTask { closed = true }
+            val content = dialog.contentPane
+            content.descendants<JButton>().first { it.text == "+ Add dense layer" }.doClick()
+            content.descendants<JTextField>().first { it.text == "128" }.text = "abc"
+            dialog.okButton.doClick()
+            content.descendants<JTextField>().first { it.text == "abc" }.text = "12"
             // The input shape is the first three fields
-            dialog.contentPane.descendants<JTextField>().first().text = "x"
+            content.descendants<JTextField>().first().text = "x"
             dialog.okButton.doClick()
         }
-        assertEquals(listOf("Invalid input shape."), problems)
+        assertEquals(listOf("Dense layer 1 needs a whole number of neurons.", "Invalid input shape."), problems)
+        assertEquals(false, closed)
         assertTrue(panel.network.allModels.isEmpty())
+    }
+
+    @Test
+    fun `the action for a kind with nothing to choose adds it at once, as one step that can be undone`() {
+        val panel = newPanel()
+        val network = panel.network
+        val source = TensorLayer(TensorShape(2, 2, 1))
+        runBlocking { network.addNetworkModel(source) }
+        val flatten = panel.attachedModelActions(source).first { it.getValue(Action.NAME) == "Add flatten layer" }
+
+        flatten.actionPerformed(ActionEvent(panel, ActionEvent.ACTION_PERFORMED, ""))
+        awaitUntil { panel.undoManager.undoStack.isNotEmpty() }
+        val connector = network.getModels<FlattenConnector>().single()
+        assertSame(source, connector.source)
+        assertEquals(4, network.getModels<NeuronArray>().single().size)
+
+        runBlocking {
+            withTimeout(30_000) {
+                assertEquals("Add flatten layer from ${source.id}", panel.undoManager.undo()?.description)
+            }
+        }
+        assertEquals(listOf<NetworkModel>(source), network.allModels.toList())
+        assertTrue(source.outgoingFlattenConnectors.isEmpty())
+    }
+
+    @Test
+    fun `nothing is added or recorded when what makes the models fails`() {
+        val panel = newPanel()
+        val failure = runCatching {
+            runBlocking { panel.makeAndAddWithUndo("Add nothing") { throw IllegalStateException("No.") } }
+        }.exceptionOrNull()
+        assertEquals("No.", failure?.message)
+        assertTrue(panel.network.allModels.isEmpty())
+        assertTrue(panel.undoManager.undoStack.isEmpty())
     }
 
     @Test

@@ -48,7 +48,8 @@ class CnnCreationPanel(private val template: ConvolutionalNeuralNetwork.Creation
         }
     }
 
-    private data class DenseLayerSpec(var neurons: Int = 128)
+    /** @param neurons what the field of the layer holds, which is a number only if the user typed one */
+    private data class DenseLayerSpec(var neurons: String = "128")
 
     private val tensorLayers = mutableListOf<LayerSpec>()
     private val denseLayers = mutableListOf<DenseLayerSpec>()
@@ -83,9 +84,14 @@ class CnnCreationPanel(private val template: ConvolutionalNeuralNetwork.Creation
         presetPanel.add(presetBox)
         mainPanel.add(presetPanel)
         presetBox.toolTipText = "A ready-made arrangement of layers. Choosing one replaces the layers below."
+        // The box reports a choice even when it is the preset already shown, which must not undo the user's edits
+        var shownPreset = template.preset
         presetBox.addActionListener {
             val preset = presetBox.selectedItem as CnnPreset
-            showLayers(preset.tensorLayers(), preset.denseLayers)
+            if (preset != shownPreset) {
+                shownPreset = preset
+                showLayers(preset.tensorLayers(), preset.denseLayers)
+            }
         }
 
         // Input shape section
@@ -175,7 +181,7 @@ class CnnCreationPanel(private val template: ConvolutionalNeuralNetwork.Creation
             }
         }
         denseLayers.clear()
-        dense.mapTo(denseLayers) { DenseLayerSpec(it) }
+        dense.mapTo(denseLayers) { DenseLayerSpec(it.toString()) }
         rebuildAll()
     }
 
@@ -344,13 +350,13 @@ class CnnCreationPanel(private val template: ConvolutionalNeuralNetwork.Creation
             denseLayerListPanel.add(JLabel("${i + 1}."), "right")
 
             // Neurons field
-            val neuronsField = JTextField(spec.neurons.toString(), 5)
+            val neuronsField = JTextField(spec.neurons, 5)
             neuronsField.document.addDocumentListener(object : DocumentListener {
                 override fun insertUpdate(e: DocumentEvent?) = updateSpec()
                 override fun removeUpdate(e: DocumentEvent?) = updateSpec()
                 override fun changedUpdate(e: DocumentEvent?) = updateSpec()
                 private fun updateSpec() {
-                    neuronsField.text.trim().toIntOrNull()?.let { spec.neurons = it }
+                    spec.neurons = neuronsField.text
                 }
             })
             val fieldPanel = JPanel(MigLayout("ins 0", "[][]")).apply {
@@ -388,6 +394,10 @@ class CnnCreationPanel(private val template: ConvolutionalNeuralNetwork.Creation
         val inputShape = getInputShape() ?: throw IllegalArgumentException("Invalid input shape.")
         val outputNeurons = outputNeuronsField.text.trim().toIntOrNull()
             ?: throw IllegalArgumentException("Invalid output neuron count.")
+        val denseSizes = denseLayers.mapIndexed { index, spec ->
+            spec.neurons.trim().toIntOrNull()
+                ?: throw IllegalArgumentException("Dense layer ${index + 1} needs a whole number of neurons.")
+        }
         // First, since choosing a preset replaces the layers
         template.preset = presetBox.selectedItem as CnnPreset
         template.height = inputShape.height
@@ -395,6 +405,6 @@ class CnnCreationPanel(private val template: ConvolutionalNeuralNetwork.Creation
         template.channels = inputShape.channels
         template.outputs = outputNeurons
         template.tensorLayers = tensorLayers.map { it.template }
-        template.denseLayers = denseLayers.map { it.neurons }
+        template.denseLayers = denseSizes
     }
 }

@@ -42,6 +42,10 @@ data class TensorShape(val height: Int, val width: Int, val channels: Int = 1) {
     fun poolOutputShape(poolSize: Int, stride: Int): TensorShape {
         require(poolSize > 0) { "poolSize must be > 0, but was $poolSize" }
         require(stride > 0) { "stride must be > 0, but was $stride" }
+        // Checked apart from the output shape, which integer division would let through for a window one too large
+        require(poolSize <= height && poolSize <= width) {
+            "A pooling window of $poolSize does not fit an input of ${height}x$width"
+        }
         val outH = (height - poolSize) / stride + 1
         val outW = (width - poolSize) / stride + 1
         require(outH > 0 && outW > 0) {

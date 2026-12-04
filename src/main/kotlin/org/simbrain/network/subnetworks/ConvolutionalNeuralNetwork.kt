@@ -322,6 +322,9 @@ class ConvolutionalNeuralNetwork(
                 array.label = label
                 lastArray = array
             }
+            // Create the CNN wrapper — it discovers the pipeline from the input layer to the output array, through
+            // the connectors hooked to each layer. Only the CNN subnetwork is added to the network; its children
+            // live in the subnetwork's modelList and are removed from top-level networkModels.
             return ConvolutionalNeuralNetwork(input, lastArray)
         }
     }

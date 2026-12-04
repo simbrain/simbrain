@@ -325,31 +325,47 @@ val workspaceCommands: CommandRegistry = commands {
             Example("Add a simple recurrent network to net1", "add srn in=net1 nin=4 nhidden=6 nout=2"),
             Example("Add a backprop network by the size of each layer, from input to output", "add backprop layers=4,6,2"),
             Example("Add a feed forward network, choosing the type of some layers", "add feedforward layers=4,8:linear,8,2:linear"),
+            Example("Build the layers of a convolutional network one at a time, each from the one before",
+                "add tensor height=8 width=8 label=image", "add conv from=net1/image numFilters=4 label=features",
+                "add pool from=net1/features label=pooled", "add flatten from=net1/pooled label=flat",
+                "add array 3 from=net1/flat"),
             Example("Add a time series plot named plot2", "add timeseries plot2"),
             Example("Build a small network from scratch and give it random activations", "add network demo", "add neurons 10 in=demo", "set demo/Neuron_* activation=rand()")
         ),
-        usage = "add <type> [count or name] [in=path] [layout=type] [key=value ...]",
+        usage = "add <type> [count or name] [in=path] [from=path] [layout=type] [key=value ...]",
         description = "Add neurons, a collection, a neuron array, another kind of network model, or a component. The " +
                 "number after collection or array is its size. Other network models take their settings by name, and " +
-                "Tab after the type lists them. net is short for network.",
+                "Tab after the type lists them. A conv, pool or flatten layer starts from a model that is already " +
+                "there, given as from=, and is connected to it; so does an array given from=. net is short for network.",
         completer = { prior, partial ->
             val templateType = prior.firstOrNull()?.let(::templateType)
+            val attachedTypes = prior.firstOrNull()?.let(::attachedTypes).orEmpty()
+            val startsFromAnother = attachedTypes.isNotEmpty() && (templateType == null || fromPath(prior) != null)
             when {
                 prior.isEmpty() -> wordCandidates(addableTypes(), partial)
                 partial.startsWith("in=", ignoreCase = true) ->
                     wordCandidates(networkComponents.map { it.name }, partial.substringAfter("=")).map { Candidate("in=${it.text}") }
-                templateType != null -> settingCandidates(templateType, prior, partial)
+                partial.startsWith("from=", ignoreCase = true) && attachedTypes.isNotEmpty() ->
+                    pathCandidates(partial.substringAfter("=")).map { Candidate("from=${it.text}", it.suffix) }
+                startsFromAnother -> attachedSettingCandidates(attachedTypes, prior, partial)
+                templateType != null -> settingCandidates(templateType.newTemplate(), MODEL_OPTIONS, prior, partial)
                 else -> emptyList()
             }
         }
     ) { args ->
         val parsed = Arguments.parse(args)
         val type = parsed.words.firstOrNull() ?: fail("Usage: add <type> [count or name]. Types: ${addableTypes().joinToString(", ")}")
-        when (normalized(type)) {
-            "neuron", "neurons" -> addNeurons(parsed)
-            "collection" -> addCollection(parsed)
-            "array", "arrays", "neuronarray" -> addArray(parsed)
-            else -> templateType(type)?.let { addFromTemplate(it, parsed) } ?: addComponent(type, parsed)
+        val attachedTypes = attachedTypes(type)
+        when {
+            "from" in parsed.options -> addFromSource(type, attachedTypes, parsed)
+            normalized(type) in setOf("neuron", "neurons") -> addNeurons(parsed)
+            normalized(type) == "collection" -> addCollection(parsed)
+            normalized(type) in ARRAY_WORDS -> addArray(parsed)
+            else -> templateType(type)?.let { addFromTemplate(it, parsed) }
+                ?: attachedTypes.firstOrNull()?.let {
+                    fail("${it.typeName} starts from ${it.sourceLabel}: add ${it.typeName} from=<path>")
+                }
+                ?: addComponent(type, parsed)
         }
     }
 
@@ -1005,8 +1021,23 @@ private fun CommandShell.conditionCandidates(args: List<String>, prior: List<Str
 }
 
 private fun CommandShell.addableTypes(): List<String> =
-    NEURON_TYPE_WORDS + networkModelTypes.map { it.typeName }.filterNot { it in NEURON_TYPE_WORDS } +
+    (NEURON_TYPE_WORDS + networkModelTypes.map { it.typeName } + attachedModelTypes.map { it.typeName }).distinct() +
             workspace.componentFactory.workspaceComponentTypes.map { normalized(it) }.sorted()
+
+private val ARRAY_WORDS = setOf("array", "arrays", "neuronarray")
+
+/**
+ * The kinds of model that [word] names among those that start from a model already in the network, by the name of the
+ * kind or its label in full. More than one kind can share a name and differ in what they start from.
+ */
+private fun attachedTypes(word: String): List<AttachedModelType<*>> {
+    val wanted = normalized(word).let { if (it in ARRAY_WORDS) "array" else it }
+    return attachedModelTypes.filter { it.typeName == wanted || normalized(it.label) == wanted }
+}
+
+/** What from= was given as among the words typed so far, or null. */
+private fun fromPath(words: List<String>): String? =
+    words.lastOrNull { it.startsWith("from=", ignoreCase = true) }?.substringAfter("=")
 
 /**
  * The kind of model that [word] names and that add makes from a template, by the name of the kind or its label in
@@ -1019,10 +1050,10 @@ private fun templateType(word: String): NetworkModelType? {
     }
 }
 
-private fun settableProperties(template: NetworkModelTemplate) = editablePropertiesOf(template).filterNot { it.displayOnly }
+private fun settableProperties(template: EditableObject) = editablePropertiesOf(template).filterNot { it.displayOnly }
 
 /** The settings of a template and their values, each as it would be typed. */
-private fun settingsOf(template: NetworkModelTemplate): String = settableProperties(template).joinToString(" ") { property ->
+private fun settingsOf(template: EditableObject): String = settableProperties(template).joinToString(" ") { property ->
     val value = property.value
     // A value chosen from a list of types is typed as the name of its type
     val chosenFromTypes = value is CopyableObject && value.getTypeList() != null
@@ -1039,7 +1070,7 @@ private val MODEL_OPTIONS = listOf("label", "in")
  *
  * @return the options that are not settings of the template
  */
-private fun applySettings(template: NetworkModelTemplate, options: Map<String, String>): Map<String, String> {
+private fun applySettings(template: EditableObject, options: Map<String, String>): Map<String, String> {
     val others = linkedMapOf<String, String>()
     for ((key, value) in options) {
         if (findProperty(template, key) != null) assign(template, key, value) else others[key] = value
@@ -1047,8 +1078,17 @@ private fun applySettings(template: NetworkModelTemplate, options: Map<String, S
     return others
 }
 
-private fun settingCandidates(type: NetworkModelType, prior: List<String>, partial: String): List<Candidate> {
-    val template = type.newTemplate()
+/**
+ * What can be typed next of the settings of [template], which is a new one that nothing typed has been applied to.
+ *
+ * @param otherOptions options the command takes besides the settings of the template
+ */
+private fun settingCandidates(
+    template: EditableObject,
+    otherOptions: List<String>,
+    prior: List<String>,
+    partial: String
+): List<Candidate> {
     // What was typed so far is applied, so that what is offered next fits it. A value that can't be used yet is the
     // command's to report, not completion's.
     val given = Arguments.parse(prior.drop(1)).options
@@ -1059,7 +1099,7 @@ private fun settingCandidates(type: NetworkModelType, prior: List<String>, parti
         return looseMatches(options, partial.substringAfter("=")).map { Candidate("$key=$it") }
     }
     val used = given.keys.map(::normalized)
-    val names = (settableProperties(template).map { it.name } + MODEL_OPTIONS).filterNot { normalized(it) in used }
+    val names = (settableProperties(template).map { it.name } + otherOptions).filterNot { normalized(it) in used }
     return looseMatches(names, partial).map { Candidate(it, "=") }
 }
 
@@ -1087,6 +1127,71 @@ private suspend fun CommandShell.addFromTemplate(type: NetworkModelType, argumen
     modelOptions.forEach { (key, value) -> assign(model, key, value) }
     addModels(network, listOf(model), "Add ${type.label}")
     return "Added ${model.id}."
+}
+
+/** Completion for a kind of model that starts from another: from= first, and once that is given, the settings. */
+private fun CommandShell.attachedSettingCandidates(
+    types: List<AttachedModelType<*>>,
+    prior: List<String>,
+    partial: String
+): List<Candidate> {
+    val source = fromPath(prior)?.let { resolveQuietly(it).singleOrNull() }
+        ?: return if ("=" in partial) emptyList() else looseMatches(listOf("from"), partial).map { Candidate(it, "=") }
+    val creation = types.firstNotNullOfOrNull { it.startingFrom(source.value) } ?: return emptyList()
+    return settingCandidates(creation.template, listOf("label"), prior, partial)
+}
+
+/**
+ * Add a model of a kind that starts from one already in the network, given as from=, with what connects the two. As
+ * for other kinds, an option that names a setting of the template goes to the template and any other is a property
+ * of the new model.
+ *
+ * @param typeWord the kind as it was typed
+ * @param types the kinds of that name, which differ in what they start from
+ */
+private suspend fun CommandShell.addFromSource(
+    typeWord: String,
+    types: List<AttachedModelType<*>>,
+    arguments: Arguments
+): String {
+    if (types.isEmpty()) {
+        fail("$typeWord does not start from another model. Those that do: ${attachedModelTypes.joinToString(", ") { it.typeName }}")
+    }
+    val options = arguments.options.toMutableMap()
+    val source = resolve(options.remove("from")!!)
+    val network = networkOf(source) ?: fail("${source.name} is not in a network.")
+    if ("in" in options) fail("What is added from ${source.name} goes in its network, so in= is not used with from=.")
+    val (type, creation) = types.firstNotNullOfOrNull { type -> type.startingFrom(source.value)?.let { type to it } }
+        ?: fail("${types.first().typeName} starts from ${types.joinToString(" or ") { it.sourceLabel }}, which ${source.name} is not.")
+    val template = creation.template
+    val settings = settingsOf(template).let {
+        if (it.isEmpty()) "It has no settings, though a label and other properties of the model itself can be given."
+        else "Settings, with their defaults: $it. A label and other properties of the model itself can be given too."
+    }
+    // An array is added by its size wherever it comes from
+    if (type.typeName == "array" && arguments.words.size == 2 && findProperty(template, "numNodes") != null) {
+        assign(template, "numNodes", arguments.words[1])
+    } else if (arguments.words.size > 1) {
+        fail("${type.typeName} takes its settings by name, as in key=value. $settings")
+    }
+    val modelOptions = applySettings(template, options)
+    val models = try {
+        creation.create()
+    } catch (e: IllegalArgumentException) {
+        fail(e.message ?: "The ${type.label} could not be created.")
+    }
+    val model = models.first()
+    try {
+        modelOptions.keys.firstOrNull { findProperty(model, it) == null }
+            ?.let { fail("${type.typeName} has no setting $it. $settings") }
+        modelOptions.forEach { (key, value) -> assign(model, key, value) }
+    } catch (e: Exception) {
+        // What connects the new model is already hooked to the one it starts from
+        models.asReversed().forEach { it.delete() }
+        throw e
+    }
+    addModels(network, models, "Add ${type.label} from ${(source.value as? NetworkModel)?.id ?: source.name}")
+    return "Added ${models.joinToString(" and ") { it.id.orEmpty() }}."
 }
 
 private suspend fun CommandShell.targetNetwork(inPath: String?): Network {

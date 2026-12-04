@@ -2,9 +2,7 @@ package org.simbrain.network.gui.dialogs
 
 import net.miginfocom.swing.MigLayout
 import org.simbrain.network.core.*
-import org.simbrain.network.gui.ConvLayerTemplate
 import org.simbrain.network.gui.NetworkPanel
-import org.simbrain.network.gui.PoolLayerTemplate
 import org.simbrain.network.gui.addSubnetworkAction
 import org.simbrain.network.subnetworks.ConvolutionalNeuralNetwork
 import org.simbrain.util.*

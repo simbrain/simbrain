@@ -108,6 +108,10 @@ Give a network node a `ShapeCaption` only when its drawing hides its shape, as w
 4. Do not write a creation dialog or an undo action for it by hand
 5. A setting the property editor can't show, such as a list of layers, still lives on the template. Make its type a `TextValue` so the command line can set it, and give the template an editor panel in `templateEditor` in `NetworkDialogs.kt`; the shared dialog still creates the model and records the undo (see `LayeredNetworkTemplate`)
 
+**Adding a kind of network model that starts from one already there (a layer that a tensor layer feeds):**
+1. Give it a template implementing `AttachedModelTemplate<S>`, where `S` is the kind of model it starts from. Its `create(source)` returns the new model, placed beside the source with `placeAfter`, and then what connects the two
+2. Add it to `attachedModelTypes` in `network/core/AttachedModelTypes.kt`. That gives it an item in the context menu of every node of the source's kind, a dialog for its settings, and `add <type> from=<path>` at the command line, all with undo
+
 ## User-Editable Properties
 
 **Kotlin (preferred):**

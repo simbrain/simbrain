@@ -358,7 +358,7 @@ class NeuronArray(inputSize: Int) : ArrayLayer(inputSize), EditableObject, Attri
     /**
      * Since Neuron Array is immutable, this object will be used in the creation dialog.
      */
-    class CreationTemplate : NetworkModelTemplate {
+    class CreationTemplate : NetworkModelTemplate, AttachedModelTemplate<NeuronArray> {
         /**
          * Size of the neuron array.
          */
@@ -377,6 +377,13 @@ class NeuronArray(inputSize: Int) : ArrayLayer(inputSize), EditableObject, Attri
         }
 
         override fun create(network: Network) = create()
+
+        /** An array that [source] feeds, with the weight matrix between the two. */
+        override fun create(source: NeuronArray): List<NetworkModel> {
+            val target = create()
+            target.placeAfter(source)
+            return listOf(target, WeightMatrix(source, target))
+        }
 
         override val name = "Neuron array"
 

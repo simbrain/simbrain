@@ -14,7 +14,13 @@ import org.simbrain.network.core.Network
 import org.simbrain.network.core.NetworkModel
 import org.simbrain.network.core.NetworkModelTemplate
 import org.simbrain.network.core.NetworkModelType
+import org.simbrain.network.core.AttachedModelTemplate
+import org.simbrain.network.core.AttachedModelType
+import org.simbrain.network.core.ConvolutionConnector
 import org.simbrain.network.core.NeuronArray
+import org.simbrain.network.core.TensorLayer
+import org.simbrain.network.core.TensorShape
+import org.simbrain.network.core.attachedModelTypes
 import org.simbrain.network.core.networkModelTypes
 import org.simbrain.network.gui.dialogs.LayeredNetworkCreationPanel
 import org.simbrain.network.subnetworks.BackpropNetwork
@@ -183,6 +189,67 @@ class ModelCreationTest {
         }
         assertEquals(listOf("Input layer needs a whole number of neurons, 1 or more."), problems)
         assertTrue(panel.network.allModels.isEmpty())
+    }
+
+    @Test
+    fun `a node's actions add each kind of model that starts from its model`() {
+        val panel = newPanel()
+        assertEquals(
+            listOf("Add conv layer...", "Add pool layer...", "Add flatten layer"),
+            panel.attachedModelActions(TensorLayer(TensorShape(4, 4, 1))).map { it.getValue(Action.NAME) }
+        )
+        assertEquals(
+            listOf("Add outgoing neuron array..."),
+            panel.attachedModelActions(NeuronArray(3)).map { it.getValue(Action.NAME) }
+        )
+    }
+
+    @Test
+    fun `accepting the dialog for a model that starts from another adds it with its connection, and undo takes both out`() {
+        val panel = newPanel()
+        val network = panel.network
+        val source = TensorLayer(TensorShape(4, 4, 1))
+        runBlocking { network.addNetworkModel(source) }
+        val type = attachedModelTypes.first { it.typeName == "conv" }
+        onSwing {
+            val dialog = panel.createAttachedModelDialog(type, source)!!
+            assertEquals("Add conv layer from ${source.displayName}", dialog.title)
+            dialog.okButton.doClick()
+        }
+        val connector = network.getModels<ConvolutionConnector>().single()
+        assertSame(source, connector.source)
+        assertEquals(2, network.getModels<TensorLayer>().size)
+
+        runBlocking {
+            withTimeout(30_000) {
+                assertEquals("Add conv layer from ${source.id}", panel.undoManager.undo()?.description)
+            }
+        }
+        assertEquals(listOf(source), network.allModels.toList())
+        assertTrue(source.outgoingTensorConnectors.isEmpty())
+    }
+
+    @Test
+    fun `a dialog for a model that can't be made from its source says why and leaves the source as it was`() {
+        val panel = newPanel()
+        val source = TensorLayer(TensorShape(2, 2, 1))
+        runBlocking { panel.network.addNetworkModel(source) }
+        val type = AttachedModelType("fussy", "fussy layer", "a fussy layer", "a tensor layer", TensorLayer::class) {
+            object : AttachedModelTemplate<TensorLayer> {
+                override fun create(source: TensorLayer): List<NetworkModel> = throw IllegalArgumentException("Not from that.")
+            }
+        }
+        val problems = mutableListOf<String>()
+        var closed = false
+        onSwing {
+            val dialog = panel.createAttachedModelDialog(type, source) { problems += it }!!
+            dialog.addCloseTask { closed = true }
+            dialog.okButton.doClick()
+        }
+        assertEquals(listOf("Not from that."), problems)
+        assertEquals(false, closed)
+        assertEquals(listOf(source), panel.network.allModels.toList())
+        assertTrue(source.outgoingTensorConnectors.isEmpty())
     }
 
     @Test

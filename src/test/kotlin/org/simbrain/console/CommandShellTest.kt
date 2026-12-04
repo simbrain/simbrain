@@ -7,8 +7,13 @@ import org.simbrain.network.NetworkComponent
 import org.simbrain.network.core.NetworkModel
 import org.simbrain.network.core.Neuron
 import org.simbrain.network.core.NeuronCollection
+import org.simbrain.network.core.Padding
 import org.simbrain.network.core.Synapse
+import org.simbrain.network.core.TensorLayer
+import org.simbrain.network.core.TensorShape
 import org.simbrain.network.core.WeightMatrix
+import org.simbrain.network.core.networkModelTypes
+import org.simbrain.network.gui.ConvLayerTemplate
 import org.simbrain.network.gui.NetworkPanel
 import org.simbrain.network.gui.dialogs.NetworkPreferences
 import org.simbrain.network.subnetworks.Hopfield
@@ -425,6 +430,86 @@ class CommandShellTest {
         assertEquals("Did you mean: add neurons 3 in=net1", shell.run("add 3 neurons to net1"))
         assertEquals("Did you mean: add collection 3 in=net1 label=input", shell.run("add collection 3 into net1 label=input"))
         assertEquals(2, shell.network().getModels<Neuron>().size)
+    }
+
+    @Test
+    fun `add makes every kind of model that is created from a template`() {
+        // A language model needs weights on the machine, and an array is added by its size
+        for (type in networkModelTypes.filterNot { it.typeName in setOf("languagemodel", "array") }) {
+            val shell = shellWithNetwork()
+            val before = shell.network().allModels.toSet()
+            val result = shell.run("add ${type.typeName}")
+            val added = (shell.network().allModels - before).single()
+            assertEquals("Added ${added.id}.", result, type.typeName)
+            assertEquals(type.newTemplate().create(shell.network())::class, added::class, type.typeName)
+        }
+    }
+
+    @Test
+    fun `add sets what its template describes by name and the rest on the model`() {
+        val shell = shellWithNetwork()
+        assertEquals("Added TensorLayer_1.", shell.run("add tensor height=4 width=5 channels=2 label=image"))
+        val tensor = shell.network().getModels<TensorLayer>().single()
+        assertEquals(TensorShape(4, 5, 2), tensor.shape)
+        assertEquals("image", tensor.label)
+    }
+
+    @Test
+    fun `add takes a kind of model by its label in full`() {
+        val shell = shellWithNetwork()
+        shell.run("add \"tensor layer\" height=3")
+        assertEquals(3, shell.network().getModels<TensorLayer>().single().shape.height)
+    }
+
+    @Test
+    fun `a layout given to add hopfield arranges its neurons`() {
+        val shell = shellWithNetwork()
+        shell.run("add hopfield numNeurons=4 layout=line")
+        val neurons = shell.network().allModels.filterIsInstance<Hopfield>().single().neuronGroup.neuronList
+        assertEquals(4, neurons.size)
+        assertEquals(1, neurons.map { it.y }.distinct().size, "a line has one row")
+        assertEquals(4, neurons.map { it.x }.distinct().size)
+    }
+
+    @Test
+    fun `add names the settings there are when given one that is not`() {
+        val shell = shellWithNetwork()
+        assertEquals(
+            "hopfield has no setting size. Settings, with their defaults: numNeurons=36 layout=Grid",
+            shell.run("add hopfield size=9")
+        )
+        assertEquals(
+            "hopfield takes its settings by name, as in key=value. Settings, with their defaults: numNeurons=36 layout=Grid",
+            shell.run("add hopfield 9")
+        )
+        assertEquals(0, shell.network().allModels.filterIsInstance<Hopfield>().size)
+    }
+
+    @Test
+    fun `add reports settings that do not describe a model that can be made`() {
+        val shell = shellWithNetwork()
+        assertEquals("embedDim 20 not divisible by 3 heads", shell.run("add tinylanguagemodel embedDim=20 numHeads=3"))
+        assertEquals(3, shell.network().allModels.size)
+    }
+
+    @Test
+    fun `add completes kinds of model, their settings, and values that are chosen from a list`() {
+        val shell = shellWithNetwork()
+        assertEquals("add hopfield ", shell.complete("add hop").line)
+        assertEquals(listOf("numNeurons", "layout"), shell.complete("add hopfield ").options)
+        assertEquals("add hopfield numNeurons=4 layout=", shell.complete("add hopfield numNeurons=4 ").line)
+        assertEquals("add hopfield layout=Line ", shell.complete("add hopfield layout=li").line)
+    }
+
+    @Test
+    fun `an enum value can be given as the name of its constant or as it is shown`() {
+        val template = ConvLayerTemplate()
+        assign(template, "padding", "valid")
+        assertEquals(Padding.VALID, template.padding)
+        assign(template, "padding", "same")
+        assertEquals(Padding.SAME, template.padding)
+        assign(template, "padding", Padding.VALID.toString())
+        assertEquals(Padding.VALID, template.padding)
     }
 
     @Test

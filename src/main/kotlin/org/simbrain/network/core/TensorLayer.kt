@@ -395,7 +395,7 @@ class TensorLayer(val shape: TensorShape) : LocatableModel(), EditableObject, At
     /**
      * Template for creating Tensors from GUI dialogs.
      */
-    class CreationTemplate : EditableObject {
+    class CreationTemplate : NetworkModelTemplate {
         @UserParameter(label = "Height", description = "Height of the tensor", order = 1)
         var height = 28
 
@@ -406,6 +406,8 @@ class TensorLayer(val shape: TensorShape) : LocatableModel(), EditableObject, At
         var channels = 1
 
         fun create(): TensorLayer = TensorLayer(TensorShape(height, width, channels))
+
+        override fun create(network: Network) = create()
 
         override val name = "Tensor"
     }

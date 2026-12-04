@@ -25,6 +25,7 @@ import org.simbrain.network.core.SynapseGroup
 import org.simbrain.network.core.WeightMatrix
 import org.simbrain.network.desktop.NetworkDesktopComponent
 import org.simbrain.network.gui.NetworkPanel
+import org.simbrain.network.subnetworks.Hopfield
 import org.simbrain.network.updaterules.SigmoidalRule
 import org.simbrain.util.awaitUntil
 import org.simbrain.workspace.Workspace
@@ -67,6 +68,22 @@ class CommandUndoTest {
 
         assertEquals("Redid: Add 3 neuron(s)", shell.run("redo"))
         assertEquals(listOf("Neuron_1", "Neuron_2", "Neuron_3"), network.ids(Neuron::class.java))
+    }
+
+    @Test
+    fun `undo takes back a subnetwork made from a template and redo brings it back whole`() {
+        val (shell, network) = shellWithCanvas().let { it.shell to it.network }
+        shell.run("add hopfield numNeurons=4 in=net1")
+        val hopfield = network.allModels.filterIsInstance<Hopfield>().single()
+        val parts = hopfield.modelList.all.mapNotNull { it.id }.sorted()
+
+        assertEquals("Undid: Add Hopfield", shell.run("undo"))
+        assertEquals(emptyList<NetworkModel>(), network.allModels.toList())
+
+        assertEquals("Redid: Add Hopfield", shell.run("redo"))
+        assertSame(hopfield, network.allModels.filterIsInstance<Hopfield>().single())
+        assertEquals(parts, hopfield.modelList.all.mapNotNull { it.id }.sorted())
+        assertEquals(4, hopfield.neuronGroup.neuronList.size)
     }
 
     @Test

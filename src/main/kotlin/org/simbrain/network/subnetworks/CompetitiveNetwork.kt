@@ -10,7 +10,6 @@ import org.simbrain.network.util.alignNetworkModels
 import org.simbrain.network.util.offsetNeuronCollections
 import org.simbrain.util.UserParameter
 import org.simbrain.util.copy
-import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.propertyeditor.GuiEditable
 import org.simbrain.util.stats.ProbabilityDistribution
 import org.simbrain.util.stats.distributions.UniformRealDistribution
@@ -352,7 +351,7 @@ class CompetitiveNetwork : Subnetwork, UnsupervisedNetwork {
     /**
      * Helper class for creating new competitive nets using [org.simbrain.util.propertyeditor.AnnotatedPropertyEditor].
      */
-    class CompetitiveCreator : EditableObject {
+    class CompetitiveCreator : NetworkModelTemplate {
         @UserParameter(label = "Number of inputs")
         var numIn: Int = 20
 
@@ -362,5 +361,7 @@ class CompetitiveNetwork : Subnetwork, UnsupervisedNetwork {
         fun create(): CompetitiveNetwork {
             return CompetitiveNetwork(numIn, numComp)
         }
+
+        override fun create(network: Network) = create()
     }
 }

@@ -12,6 +12,7 @@ import org.simbrain.network.compositor.TinyLmCompositor
 import org.simbrain.network.compositor.TokenProbabilitySnapshot
 import org.simbrain.network.core.Network
 import org.simbrain.network.core.NetworkDebugInfoProvider
+import org.simbrain.network.core.NetworkModelTemplate
 import org.simbrain.network.core.XStreamConstructor
 import org.simbrain.network.events.LocationEvents
 import org.simbrain.network.tensor.FloatTensor
@@ -23,7 +24,6 @@ import org.simbrain.network.trainers.TapeTrainer
 import org.simbrain.network.trainers.TapeTrainerConfig
 import org.simbrain.network.trainers.WeightInitializationStrategy
 import org.simbrain.util.*
-import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.propertyeditor.GuiEditable
 import java.nio.ByteBuffer
 import java.util.Base64
@@ -1057,7 +1057,7 @@ class TinyLanguageModel @XStreamConstructor constructor() : GenerativeModel(), N
         append("Trained iterations: ${trainer.iteration}")
     }
 
-    class CreationTemplate : EditableObject {
+    class CreationTemplate : NetworkModelTemplate {
 
         @UserParameter(label = "Context size", description = "Tokens in the context window", order = 1)
         var contextSize = 24
@@ -1085,6 +1085,8 @@ class TinyLanguageModel @XStreamConstructor constructor() : GenerativeModel(), N
             vocabSize = vocabSize,
             numLayers = numLayers,
         ))
+
+        override fun create(network: Network) = create()
 
         override val name = "Tiny language model"
     }

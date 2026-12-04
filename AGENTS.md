@@ -101,6 +101,12 @@ Give a network node a `ShapeCaption` only when its drawing hides its shape, as w
 3. Add to `RULE_LIST` in `SynapseUpdateRule.kt`
 4. Test in GUI
 
+**Adding a kind of network model that users create (a layer, a subnetwork):**
+1. Give it a template: a class implementing `NetworkModelTemplate`, with a `@UserParameter` or `GuiEditable` property for each thing the user chooses, and a `create(network)` that returns the model
+2. Put anything a dialog would do after creating the model, such as applying a layout, in `create`
+3. Add it to `networkModelTypes` in `network/core/NetworkModelTypes.kt`. That gives it an Insert menu item, a creation dialog, and an `add <type>` command at the command line, all with undo
+4. Do not write a creation dialog or an undo action for it by hand
+
 ## User-Editable Properties
 
 **Kotlin (preferred):**

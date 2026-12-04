@@ -165,7 +165,7 @@ class ActivationSequence(val sequenceSize: Int, inputSize: Int): ArrayLayer(inpu
     override val name: String
         get() = displayName
 
-    class CreationTemplate : EditableObject {
+    class CreationTemplate : NetworkModelTemplate {
 
         @UserParameter(label = "Sequence size", description = "Number of activation vectors in the sequence", order = 1)
         var sequenceSize = 7
@@ -176,6 +176,8 @@ class ActivationSequence(val sequenceSize: Int, inputSize: Int): ArrayLayer(inpu
         fun create(): ActivationSequence {
             return ActivationSequence(sequenceSize, inputSize)
         }
+
+        override fun create(network: Network) = create()
 
         override val name = "Activation sequence"
 

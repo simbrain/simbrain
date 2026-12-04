@@ -1,6 +1,9 @@
 /**
  * The commands available at the Simbrain command line. To add one, add a `command` block to [workspaceCommands].
  *
+ * The kinds of network model that `add` can make come from [networkModelTypes], apart from the few that are added by
+ * a count. A kind of model is made available by listing it there, not by changing `add`.
+ *
  * A command that changes what is in a network records how to take the change back on the undo stack of the network's
  * canvas, the same stack the GUI records on, so `undo` here and Undo there work through one history in order. A new
  * command that adds or removes models or sets properties should record through [addModels], [remove], or
@@ -17,12 +20,13 @@ import org.simbrain.network.connections.ConnectionStrategy
 import org.simbrain.network.connections.connectionTypes
 import org.simbrain.network.core.*
 import org.simbrain.network.gui.deleteWithUndo
-import org.simbrain.network.gui.recordAddition
+import org.simbrain.network.gui.addWithUndo
 import org.simbrain.network.gui.subnetworkProtectedModels
 import org.simbrain.network.layouts.GridLayout
 import org.simbrain.network.layouts.Layout
 import org.simbrain.util.UndoManager
 import org.simbrain.util.callNoArgConstructor
+import org.simbrain.util.propertyeditor.CopyableObject
 import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.workspace.*
 import org.simbrain.workspace.couplings.Coupling
@@ -316,17 +320,23 @@ val workspaceCommands: CommandRegistry = commands {
             Example("Go into net1, then add neurons to it", "cd net1", "add neurons 10"),
             Example("Add five neurons with random activations", "add neurons 5 in=net1 activation=rand()"),
             Example("Add a collection of five neurons in a line, labelled input", "add collection 5 in=net1 label=input layout=line"),
+            Example("Add a Hopfield network of 16 neurons laid out in a line", "add hopfield numNeurons=16 layout=line"),
+            Example("Add a tensor layer with three channels, labelled image", "add tensor height=8 width=8 channels=3 label=image"),
+            Example("Add a simple recurrent network to net1", "add srn in=net1 nin=4 nhidden=6 nout=2"),
             Example("Add a time series plot named plot2", "add timeseries plot2"),
             Example("Build a small network from scratch and give it random activations", "add network demo", "add neurons 10 in=demo", "set demo/Neuron_* activation=rand()")
         ),
         usage = "add <type> [count or name] [in=path] [layout=type] [key=value ...]",
-        description = "Add neurons, a collection, a neuron array, or a component. The number after collection or " +
-                "array is its size. net is short for network.",
+        description = "Add neurons, a collection, a neuron array, another kind of network model, or a component. The " +
+                "number after collection or array is its size. Other network models take their settings by name, and " +
+                "Tab after the type lists them. net is short for network.",
         completer = { prior, partial ->
+            val templateType = prior.firstOrNull()?.let(::templateType)
             when {
                 prior.isEmpty() -> wordCandidates(addableTypes(), partial)
                 partial.startsWith("in=", ignoreCase = true) ->
                     wordCandidates(networkComponents.map { it.name }, partial.substringAfter("=")).map { Candidate("in=${it.text}") }
+                templateType != null -> settingCandidates(templateType, prior, partial)
                 else -> emptyList()
             }
         }
@@ -337,7 +347,7 @@ val workspaceCommands: CommandRegistry = commands {
             "neuron", "neurons" -> addNeurons(parsed)
             "collection" -> addCollection(parsed)
             "array", "arrays", "neuronarray" -> addArray(parsed)
-            else -> addComponent(type, parsed)
+            else -> templateType(type)?.let { addFromTemplate(it, parsed) } ?: addComponent(type, parsed)
         }
     }
 
@@ -993,7 +1003,68 @@ private fun CommandShell.conditionCandidates(args: List<String>, prior: List<Str
 }
 
 private fun CommandShell.addableTypes(): List<String> =
-    NEURON_TYPE_WORDS + workspace.componentFactory.workspaceComponentTypes.map { normalized(it) }.sorted()
+    NEURON_TYPE_WORDS + networkModelTypes.map { it.typeName }.filterNot { it in NEURON_TYPE_WORDS } +
+            workspace.componentFactory.workspaceComponentTypes.map { normalized(it) }.sorted()
+
+/**
+ * The kind of model that [word] names and that add makes from a template, by the name of the kind or its label in
+ * full. A neuron array is not one of them: it is added by its size.
+ */
+private fun templateType(word: String): NetworkModelType? {
+    val wanted = normalized(word)
+    return networkModelTypes.firstOrNull {
+        it.typeName !in NEURON_TYPE_WORDS && (it.typeName == wanted || normalized(it.label) == wanted)
+    }
+}
+
+private fun settableProperties(template: NetworkModelTemplate) = editablePropertiesOf(template).filterNot { it.displayOnly }
+
+/** The settings of a template and their values, each as it would be typed. */
+private fun settingsOf(template: NetworkModelTemplate): String = settableProperties(template).joinToString(" ") { property ->
+    val value = property.value
+    // A value chosen from a list of types is typed as the name of its type
+    val chosenFromTypes = value is CopyableObject && value.getTypeList() != null
+    val text = if (chosenFromTypes) typeOptions(listOf(value!!.javaClass)).keys.single() else formatValue(value)
+    "${property.name}=${quoted(text)}"
+}
+
+private fun settingCandidates(type: NetworkModelType, prior: List<String>, partial: String): List<Candidate> {
+    val template = type.newTemplate()
+    if ("=" in partial) {
+        val key = partial.substringBefore("=")
+        val options = findProperty(template, key)?.let(::valueOptions).orEmpty()
+        return looseMatches(options, partial.substringAfter("=")).map { Candidate("$key=$it") }
+    }
+    val given = prior.filter { "=" in it }.map { normalized(it.substringBefore("=")) }
+    val names = settableProperties(template).map { it.name }.filterNot { normalized(it) in given }
+    return looseMatches(names, partial).map { Candidate(it, "=") }
+}
+
+/**
+ * Add a model of a kind that is made from a template. An option that names a setting of the template goes to the
+ * template, and any other is a property of the model once it is made, such as its label.
+ */
+private suspend fun CommandShell.addFromTemplate(type: NetworkModelType, arguments: Arguments): String {
+    val template = type.newTemplate()
+    val settings = "Settings, with their defaults: ${settingsOf(template)}"
+    if (arguments.words.size > 1) fail("${type.typeName} takes its settings by name, as in key=value. $settings")
+    val options = arguments.options.toMutableMap()
+    val network = targetNetwork(options.remove("in"))
+    val (templateOptions, modelOptions) = options.entries.partition { findProperty(template, it.key) != null }
+    templateOptions.forEach { (key, value) -> assign(template, key, value) }
+    val model = try {
+        template.create(network)
+    } catch (e: IllegalArgumentException) {
+        fail(e.message ?: "The ${type.label} could not be created.")
+    } catch (e: IllegalStateException) {
+        fail(e.message ?: "The ${type.label} could not be created.")
+    }
+    modelOptions.firstOrNull { findProperty(model, it.key) == null }
+        ?.let { fail("${type.typeName} has no setting ${it.key}. $settings") }
+    modelOptions.forEach { (key, value) -> assign(model, key, value) }
+    addModels(network, listOf(model), "Add ${type.label}")
+    return "Added ${model.id}."
+}
 
 private suspend fun CommandShell.targetNetwork(inPath: String?): Network {
     if (inPath != null) {
@@ -1013,13 +1084,9 @@ private suspend fun CommandShell.targetNetwork(inPath: String?): Network {
  * connected, is left out: it is not in the network, and deleting it to undo would unhook the synapse that is.
  */
 private suspend fun CommandShell.addModels(network: Network, models: List<NetworkModel>, description: String): List<NetworkModel> {
-    val panel = panelOf(network)
+    panelOf(network)?.let { return it.addWithUndo(models, description) }
     val added = mutableListOf<NetworkModel>()
-    fun add() = models.mapNotNull { model -> network.addNetworkModelAsync(model)?.also { added += model } }
-    // Added and recorded with nothing undone in between, and before waiting for the canvas, so that a cancel while
-    // waiting leaves nothing unrecorded
-    val pending = if (panel == null) add() else panel.undoManager.exclusive { add().also { panel.recordAddition(added, description) } }
-    pending.awaitAll()
+    models.mapNotNull { model -> network.addNetworkModelAsync(model)?.also { added += model } }.awaitAll()
     return added
 }
 

@@ -1,6 +1,7 @@
 /** Network dialog factories, including dispatch of property editors for a captured selection. */
 package org.simbrain.network.gui
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import org.simbrain.network.NetworkComponent
 import org.simbrain.network.connections.ConnectionStrategy
@@ -13,15 +14,14 @@ import org.simbrain.network.gui.dialogs.text.TextDialog
 import org.simbrain.network.gui.nodes.SynapseGroupNode
 import org.simbrain.network.gui.nodes.TextNode
 import org.simbrain.network.llm.LanguageModel
-import org.simbrain.network.llm.TinyLanguageModel
 import org.simbrain.network.llm.obtainWeightsInteractive
-import org.simbrain.network.smile.ClassifierNetwork
 import org.simbrain.util.*
 import org.simbrain.util.piccolo.SceneGraphBrowser
 import org.simbrain.util.propertyeditor.AnnotatedPropertyEditor
 import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.propertyeditor.objectWrapper
 import org.simbrain.util.propertyeditor.wrapperWidget
+import org.simbrain.util.widgets.ShowHelpAction
 import java.awt.BorderLayout
 import java.awt.Dimension
 import java.awt.event.WindowAdapter
@@ -47,18 +47,33 @@ fun NetworkPanel.showEditDialogsForSelectedModels() {
     plan.createDialogs(this).forEach { it.display() }
 }
 
-fun NetworkPanel.showNeuronArrayCreationDialog() {
-    NeuronArray.CreationTemplate().createEditorDialog {
-        val neuronArray = it.create()
-        network.addNetworkModelAsync(neuronArray)
-        undoManager.addUndoableAction(
-            description = "Create neuron array ${neuronArray.id}",
-            undo = { neuronArray.delete() },
-            redo = { network.addNetworkModel(neuronArray, usePlacementManager = false, useAutoAssignedId = false) }
-        )
-    }.also {
-        it.title = "Create neuron array"
-    }.display()
+/**
+ * The dialog for creating a model of [type]: it shows the properties of the type's template, and on OK makes the
+ * model and adds it to the network, where the addition can be undone.
+ */
+fun NetworkPanel.createModelCreationDialog(type: NetworkModelType): StandardDialog {
+    val dialog = type.newTemplate().createEditorDialog("Create ${type.label}") { template ->
+        val model = try {
+            // Asking for weights is for a dialog to do, which the template leaves alone
+            if (template is LanguageModel.CreationTemplate) {
+                template.create("").takeIf { it.obtainWeightsInteractive(network) }
+            } else {
+                template.create(network)
+            }
+        } catch (e: IllegalArgumentException) {
+            showMessage(e.message ?: "The ${type.label} could not be created.", MessageKind.ERROR)
+            null
+        } catch (e: IllegalStateException) {
+            showMessage(e.message ?: "The ${type.label} could not be created.", MessageKind.ERROR)
+            null
+        }
+        if (model != null) {
+            // Started here rather than queued, so the model is in the network when the dialog closes
+            launch(start = CoroutineStart.UNDISPATCHED) { addWithUndo(listOf(model), "Add ${type.label}") }
+        }
+    }
+    type.helpUrl?.let { dialog.addButton(JButton(ShowHelpAction(it))) }
+    return dialog
 }
 
 fun NetworkPanel.showAddNeuronArrayDialog(sourceNeuronArray: NeuronArray) {
@@ -92,34 +107,6 @@ internal fun NetworkPanel.addNeuronArray(
         }
     )
     return targetNeuronArray to connector
-}
-
-fun NetworkPanel.showActivationSequenceCreationDialog() {
-    ActivationSequence.CreationTemplate().createEditorDialog {
-        val activationSequence = it.create()
-        network.addNetworkModelAsync(activationSequence)
-        undoManager.addUndoableAction(
-            description = "Create activation sequence ${activationSequence.id}",
-            undo = { activationSequence.delete() },
-            redo = { network.addNetworkModel(activationSequence, usePlacementManager = false, useAutoAssignedId = false) }
-        )
-    }.also {
-        it.title = "Create activation sequence"
-    }.display()
-}
-
-fun NetworkPanel.showTensorCreationDialog() {
-    TensorLayer.CreationTemplate().createEditorDialog {
-        val tensor = it.create()
-        network.addNetworkModelAsync(tensor)
-        undoManager.addUndoableAction(
-            description = "Create tensor ${tensor.id}",
-            undo = { tensor.delete() },
-            redo = { network.addNetworkModel(tensor, usePlacementManager = false, useAutoAssignedId = false) }
-        )
-    }.also {
-        it.title = "Create tensor"
-    }.display()
 }
 
 /**
@@ -260,36 +247,6 @@ class PoolLayerTemplate : EditableObject {
     override val name = "Pooling layer"
 }
 
-fun NetworkPanel.showLanguageModelCreationDialog() {
-    LanguageModel.CreationTemplate().createEditorDialog("Create language model") { template ->
-        val languageModel = template.create("")
-        if (languageModel.obtainWeightsInteractive(network)) {
-            addLanguageModel(languageModel)
-        }
-    }.display()
-}
-
-private fun NetworkPanel.addLanguageModel(languageModel: LanguageModel) {
-    network.addNetworkModelAsync(languageModel)
-    undoManager.addUndoableAction(
-        description = "Add language model ${languageModel.id}",
-        undo = { languageModel.delete() },
-        redo = { network.addNetworkModel(languageModel, usePlacementManager = false, useAutoAssignedId = false) }
-    )
-}
-
-fun NetworkPanel.showTinyLanguageModelCreationDialog() {
-    TinyLanguageModel.CreationTemplate().createEditorDialog("Create tiny language model") { template ->
-        val tinyLanguageModel = template.create()
-        network.addNetworkModelAsync(tinyLanguageModel)
-        undoManager.addUndoableAction(
-            description = "Add tiny language model ${tinyLanguageModel.id}",
-            undo = { tinyLanguageModel.delete() },
-            redo = { network.addNetworkModel(tinyLanguageModel, usePlacementManager = false, useAutoAssignedId = false) }
-        )
-    }.display()
-}
-
 fun NetworkPanel.createNeuronCollectionDialog(neuronGroup: NeuronCollection) = neuronGroup.createEditorDialog()
 
 /**
@@ -399,19 +356,6 @@ fun SynapseGroupNode.getDialog(): StandardDialog {
     }
 
     return dialog
-}
-
-/**
- * Show dialog for Smile classifier creation
- */
-fun NetworkPanel.showClassifierCreationDialog() {
-    val creator = ClassifierNetwork.ClassifierCreator()
-    AnnotatedPropertyEditor(creator).displayInDialog {
-        commitChanges()
-        addSubnetworkAction(this@NetworkPanel) { creator.create(network) }
-    }.also {
-        it.title = "Create classifier"
-    }
 }
 
 fun NetworkPanel.showUndoHistoryDialog() {

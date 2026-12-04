@@ -22,7 +22,6 @@ import org.simbrain.network.util.offsetNetworkModel
 import org.simbrain.util.UserParameter
 import org.simbrain.util.copy
 import org.simbrain.util.point
-import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.stats.ProbabilityDistribution
 import org.simbrain.workspace.Consumable
 import org.simbrain.workspace.Producible
@@ -273,7 +272,7 @@ class BPTTNetwork : FeedForward, SupervisedNetwork {
         const val RECURRENT_LAYER_INTERVAL = 500
     }
 
-    class BPTTCreator(val initialPosition: Point2D) : EditableObject {
+    class BPTTCreator : NetworkModelTemplate {
 
         @UserParameter(label = "Number of inputs", order = 10)
         var nin = 5
@@ -286,8 +285,8 @@ class BPTTNetwork : FeedForward, SupervisedNetwork {
 
         override val name = "BPTT network"
 
-        fun create(): BPTTNetwork {
-            return BPTTNetwork(nin, nhidden, nout, initialPosition)
+        override fun create(network: Network): BPTTNetwork {
+            return BPTTNetwork(nin, nhidden, nout, network.placementManager.insertionLocation)
         }
     }
 }

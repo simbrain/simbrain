@@ -1,6 +1,7 @@
 package org.simbrain.network.smile
 
 import org.simbrain.network.core.Network
+import org.simbrain.network.core.NetworkModelTemplate
 import org.simbrain.network.core.Neuron
 import org.simbrain.network.core.activations
 import org.simbrain.network.smile.classifiers.SVMClassifier
@@ -140,7 +141,7 @@ class ClassifierNetwork(
     /**
      * Helper class for creating classifiers.
      */
-    class ClassifierCreator : EditableObject {
+    class ClassifierCreator : NetworkModelTemplate {
 
         @UserParameter(label = "Number of inputs", order = 10)
         var nin = 4
@@ -156,7 +157,7 @@ class ClassifierNetwork(
 
         override val name = "Classifier"
 
-        fun create(net: Network): ClassifierNetwork {
+        override fun create(network: Network): ClassifierNetwork {
             val classifier = classifierType::class.primaryConstructor?.let { constructor ->
                 val dataset = makeBlobs(
                     nSamples = 100,

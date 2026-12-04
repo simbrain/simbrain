@@ -19,7 +19,6 @@ import org.simbrain.network.layouts.GridLayout
 import org.simbrain.network.llm.TinyLanguageModel
 import org.simbrain.network.llm.WeightEdit
 import org.simbrain.network.subnetworks.ConvolutionalNeuralNetwork
-import org.simbrain.network.subnetworks.RestrictedBoltzmannMachine
 import org.simbrain.network.subnetworks.Subnetwork
 import org.simbrain.network.trainers.SupervisedModel
 import org.simbrain.network.trainers.computeOrderedUpdatePath
@@ -142,43 +141,29 @@ class NetworkActions(val networkPanel: NetworkPanel) {
     ) {
         duplicate()
     }
-    val addNeuronArrayAction = networkPanel.createAction(
-        name = "Add neuron array...",
-        description = "Add a neuron array to the network (y)",
-        keyboardShortcut = KeyCombination('Y')
-    ) {
-        showNeuronArrayCreationDialog()
+    private class Shortcut(val keys: KeyCombination, val hint: String)
+
+    /** Shortcuts for adding a model that is created from a template, by the name of its type. */
+    private val modelCreationShortcuts = mapOf(
+        "array" to Shortcut(KeyCombination('Y'), "y"),
+        "tensor" to Shortcut(Shift + 'T', "shift-t"),
+        "languagemodel" to Shortcut(Shift + 'L', "shift-l"),
+        "tinylanguagemodel" to Shortcut(Shift + 'M', "shift-m")
+    )
+
+    private fun modelCreationAction(type: NetworkModelType): AbstractAction {
+        val shortcut = modelCreationShortcuts[type.typeName]
+        return networkPanel.createAction(
+            name = if (type.isSubnetwork) "${type.label.replaceFirstChar { it.uppercase() }}..." else "Add ${type.label}...",
+            description = "Add ${type.description}" + (shortcut?.let { " (${it.hint})" } ?: ""),
+            keyboardShortcut = shortcut?.keys
+        ) {
+            createModelCreationDialog(type).display()
+        }
     }
-    val addTensorAction = networkPanel.createAction(
-        name = "Add tensor layer...",
-        description = "Add a tensor (CNN layer) to the network",
-        keyboardShortcut = Shift + 'T'
-    ) {
-        showTensorCreationDialog()
-    }
-    val addActivationSequenceAction = networkPanel.createAction(
-        name = "Add activation sequence...",
-        description = "Add an activation sequence to the network",
-    ) {
-        showActivationSequenceCreationDialog()
-    }
-    val addLanguageModelAction = networkPanel.createAction(
-        name = "Add language model...",
-        description = "Add a language model (LFM2.5-230M) to the network (shift-l)",
-        keyboardShortcut = Shift + 'L',
-    ) {
-        showLanguageModelCreationDialog()
-    }
-    val addTinyLanguageModelAction = networkPanel.createAction(
-        name = "Add tiny language model...",
-        description = "Add a small trainable language model with an op-level teaching interior (shift-m)",
-        keyboardShortcut = Shift + 'M',
-    ) {
-        showTinyLanguageModelCreationDialog()
-    }
-    val addClassifierAction = createAction("Add classifier") {
-        networkPanel.showClassifierCreationDialog()
-    }
+
+    /** An action for each kind of model in [networkModelTypes] that is not a subnetwork, in that order. */
+    val addModelActions = networkModelTypes.filterNot { it.isSubnetwork }.map(::modelCreationAction)
 
     val deleteAction = networkPanel.createConditionallyEnabledAction(
         name = "Delete",
@@ -952,22 +937,15 @@ class NetworkActions(val networkPanel: NetworkPanel) {
         }.display()
     }
 
+    /** The subnetworks in [networkModelTypes], and those whose dialogs are built by hand, in alphabetical order. */
     val newNetworkActions
-        get() = listOf(
-            addSubnetAction("Backprop") { BackpropCreationDialog(networkPanel) },
-            addSubnetAction("BPTT (backprop through time)") { networkPanel.showBPTTCreationDialog() },
-            addSubnetAction("Competitive network") { CompetitiveCreationDialog(networkPanel) },
-            addSubnetAction("Convolutional neural network") { CnnCreationDialog(networkPanel) },
-            addSubnetAction("Feed forward network") { FeedForwardCreationDialog(networkPanel) },
-            addSubnetAction("Hopfield") { HopfieldCreationDialog(networkPanel) },
-            addSubnetAction("Restricted Boltzmann machine") {
-                RestrictedBoltzmannMachine.RBMCreator().createEditorDialog("Create Restricted Boltzmann machine") {
-                    addSubnetworkAction(networkPanel) { it.create() }
-                }
-            },
-            addSubnetAction("SOM network") { SOMCreationDialog(networkPanel) },
-            addSubnetAction("SRN (simple recurrent network)") { networkPanel.showSRNCreationDialog() }
-        )
+        get() = (
+            networkModelTypes.filter { it.isSubnetwork }.map(::modelCreationAction) + listOf(
+                addSubnetAction("Backprop") { BackpropCreationDialog(networkPanel) },
+                addSubnetAction("Convolutional neural network") { CnnCreationDialog(networkPanel) },
+                addSubnetAction("Feed forward network") { FeedForwardCreationDialog(networkPanel) }
+            )
+        ).sortedBy { (it.getValue(Action.NAME) as String).lowercase() }
 
     fun applyConnectionAction(strategy: ConnectionStrategy): AbstractAction {
         return networkPanel.createConditionallyEnabledAction(

@@ -12,7 +12,6 @@ import net.miginfocom.swing.MigLayout
 import org.simbrain.network.NetworkComponent
 import org.simbrain.network.core.Network
 import org.simbrain.network.gui.NetworkPanel
-import org.simbrain.network.gui.addSubnetworkAction
 import org.simbrain.network.gui.nodes.subnetworkNodes.BackpropNetworkNode
 import org.simbrain.network.subnetworks.*
 import org.simbrain.network.trainers.RowGrouping
@@ -527,28 +526,6 @@ fun getUnsupervisedTrainingPanel(unsupervisedNetwork: UnsupervisedNetwork, train
 context(NetworkPanel)
 fun UnsupervisedNetwork.makeTrainerPanel(): StandardDialog = getUnsupervisedTrainingPanel(this) {
     this.trainOnCurrentPattern()
-}
-
-fun NetworkPanel.showSRNCreationDialog(): StandardDialog {
-
-    val creator = SRNNetwork.SRNCreator(
-        network.placementManager.insertionLocation
-    )
-    return creator.createEditorDialog {
-        addSubnetworkAction(this@NetworkPanel) { creator.create() }
-    }
-
-}
-
-fun NetworkPanel.showBPTTCreationDialog(): StandardDialog {
-
-    val creator = BPTTNetwork.BPTTCreator(
-        network.placementManager.insertionLocation
-    )
-    return creator.createEditorDialog {
-        addSubnetworkAction(this@NetworkPanel) { creator.create() }
-    }
-
 }
 
 fun main() {

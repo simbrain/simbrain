@@ -11,7 +11,6 @@ import org.simbrain.network.util.offsetNetworkModel
 import org.simbrain.util.UserParameter
 import org.simbrain.util.copy
 import org.simbrain.util.point
-import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.stats.ProbabilityDistribution
 import org.simbrain.workspace.Consumable
 import org.simbrain.workspace.Producible
@@ -186,7 +185,7 @@ class SRNNetwork: FeedForward, SupervisedNetwork {
     /**
      * Helper class for creating SRN Networks.
      */
-    class SRNCreator(val initialPosition: Point2D) : EditableObject {
+    class SRNCreator : NetworkModelTemplate {
 
         @UserParameter(label = "Number of inputs", order = 10)
         var nin = 5
@@ -201,8 +200,8 @@ class SRNNetwork: FeedForward, SupervisedNetwork {
 
         override val name = "SRN network"
 
-        fun create(): SRNNetwork {
-            return SRNNetwork(nin, nhidden, nout, initialPosition)
+        override fun create(network: Network): SRNNetwork {
+            return SRNNetwork(nin, nhidden, nout, network.placementManager.insertionLocation)
         }
 
     }

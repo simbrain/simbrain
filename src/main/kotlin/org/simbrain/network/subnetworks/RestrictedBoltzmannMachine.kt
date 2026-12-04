@@ -11,7 +11,6 @@ import org.simbrain.network.util.alignNetworkModels
 import org.simbrain.network.util.offsetNetworkModel
 import org.simbrain.util.*
 import org.simbrain.util.math.SigmoidFunctions
-import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.stats.ProbabilityDistribution
 import org.simbrain.util.stats.distributions.NormalDistribution
 import org.simbrain.util.stats.distributions.TwoValued
@@ -225,7 +224,7 @@ class RestrictedBoltzmannMachine : Subnetwork, UnsupervisedNetwork {
     /**
      * Helper class for creating new RBM's nets using [org.simbrain.util.propertyeditor.AnnotatedPropertyEditor].
      */
-    class RBMCreator : EditableObject {
+    class RBMCreator : NetworkModelTemplate {
         @UserParameter(label = "Number of visible inputs", order = 10)
         var numVisible: Int = 25
 
@@ -235,6 +234,8 @@ class RestrictedBoltzmannMachine : Subnetwork, UnsupervisedNetwork {
         fun create(): RestrictedBoltzmannMachine {
             return RestrictedBoltzmannMachine(numVisible, numHidden)
         }
+
+        override fun create(network: Network) = create()
 
     }
 }

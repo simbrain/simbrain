@@ -492,6 +492,14 @@ class CommandShellTest {
             "A layer is written as its number of neurons, with a type if wanted, as in 6 or 6:sigmoid: six",
             shell.run("add feedforward layers=4,six")
         )
+        val noneEmpty = "Layers are written with a comma between them and none left empty, as in 4,6:sigmoid,2."
+        assertEquals(noneEmpty, shell.run("add feedforward layers=4,,2"))
+        assertEquals(noneEmpty, shell.run("add feedforward layers=4,6,"))
+        assertEquals(noneEmpty, shell.run("add feedforward layers="))
+        assertEquals(
+            "A layer type is missing after the colon in 4:. Options: linear, sigmoid",
+            shell.run("add feedforward layers=4:,2")
+        )
         assertEquals(
             "feedforward takes its settings by name, as in key=value. Settings, with their defaults: " +
                 "layers=5:linear,5:sigmoid,5:sigmoid. A label and other properties of the model itself can be given too.",

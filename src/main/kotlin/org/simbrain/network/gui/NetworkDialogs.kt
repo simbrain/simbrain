@@ -67,7 +67,11 @@ fun NetworkPanel.createModelCreationDialog(
 ): StandardDialog {
     val template = type.newTemplate()
     val dialog = StandardDialog()
-    val editor = templateEditor(template) { dialog.pack() }
+    // Centered again on the canvas after a change of size, since growing in place can push the buttons off screen
+    val editor = templateEditor(template) {
+        dialog.pack()
+        dialog.setLocationRelativeTo(this)
+    }
     var model: NetworkModel? = null
     return dialog.apply {
         contentPane = editor.component

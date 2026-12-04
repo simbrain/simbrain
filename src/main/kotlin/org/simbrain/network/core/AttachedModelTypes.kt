@@ -93,18 +93,36 @@ internal fun LocatableModel.placeAfter(source: LocatableModel) {
 
 /**
  * Make what connects a new model to the one it starts from. A connector hooks itself to both ends before it is
- * fully made, so if making it fails, [unhook] has to take it off the source again. Running out of room for its
- * weights is reported as a setting that can't be used.
+ * fully made, so if making it fails, [unhook] has to take it off the source again.
  */
 internal inline fun <C : NetworkModel> connecting(unhook: () -> Unit, make: () -> C): C = try {
     make()
 } catch (e: Throwable) {
     unhook()
-    when (e) {
-        is NegativeArraySizeException, is OutOfMemoryError ->
-            throw IllegalArgumentException("A layer of that size is too large to make.", e)
-        else -> throw e
-    }
+    throw e
+}
+
+private const val TOO_LARGE = "A layer of that size is too large to make."
+
+/**
+ * Make a model and what connects it, reporting a size there is no room for as a setting that can't be used. Both
+ * the model and its connector hold arrays whose sizes come from the settings.
+ */
+internal inline fun <T> sizedToFit(make: () -> T): T = try {
+    make()
+} catch (e: NegativeArraySizeException) {
+    throw IllegalArgumentException(TOO_LARGE, e)
+} catch (e: OutOfMemoryError) {
+    throw IllegalArgumentException(TOO_LARGE, e)
+}
+
+/**
+ * Refuse an array whose length, the product of [factors], is more than an array can have. Multiplied as whole
+ * numbers of the usual size, such a product wraps around, sometimes to a length that looks usable.
+ */
+internal fun requireRoomFor(vararg factors: Int) {
+    val count = factors.fold(1L) { product, factor -> if (product > Int.MAX_VALUE) product else product * factor }
+    require(count <= Int.MAX_VALUE) { TOO_LARGE }
 }
 
 class ConvLayerTemplate : AttachedModelTemplate<TensorLayer> {
@@ -129,14 +147,17 @@ class ConvLayerTemplate : AttachedModelTemplate<TensorLayer> {
 
     override val name = "Convolution layer"
 
-    override fun create(source: TensorLayer): List<NetworkModel> {
-        val target = TensorLayer(source.shape.convOutputShape(kernelSize, stride, padding, numFilters))
+    override fun create(source: TensorLayer): List<NetworkModel> = sizedToFit {
+        requireRoomFor(numFilters, source.shape.channels, kernelSize, kernelSize)
+        val shape = source.shape.convOutputShape(kernelSize, stride, padding, numFilters)
+        requireRoomFor(shape.height, shape.width, shape.channels)
+        val target = TensorLayer(shape)
         target.activationFunction = activation
         target.placeAfter(source)
         val connector = connecting({ source.outgoingTensorConnectors.removeAll { it.target === target } }) {
             ConvolutionConnector(source, target, kernelSize, numFilters, stride, padding)
         }
-        return listOf(target, connector)
+        listOf(target, connector)
     }
 }
 
@@ -152,13 +173,13 @@ class PoolLayerTemplate : AttachedModelTemplate<TensorLayer> {
 
     override val name = "Pooling layer"
 
-    override fun create(source: TensorLayer): List<NetworkModel> {
+    override fun create(source: TensorLayer): List<NetworkModel> = sizedToFit {
         val target = TensorLayer(source.shape.poolOutputShape(poolSize, stride))
         target.placeAfter(source)
         val connector = connecting({ source.outgoingTensorConnectors.removeAll { it.target === target } }) {
             PoolingConnector(source, target, poolSize, stride, poolingType)
         }
-        return listOf(target, connector)
+        listOf(target, connector)
     }
 }
 
@@ -167,12 +188,12 @@ class FlattenLayerTemplate : AttachedModelTemplate<TensorLayer> {
 
     override val name = "Flatten layer"
 
-    override fun create(source: TensorLayer): List<NetworkModel> {
+    override fun create(source: TensorLayer): List<NetworkModel> = sizedToFit {
         val target = NeuronArray(source.shape.size)
         target.placeAfter(source)
         val connector = connecting({ source.outgoingFlattenConnectors.removeAll { it.target === target } }) {
             FlattenConnector(source, target)
         }
-        return listOf(target, connector)
+        listOf(target, connector)
     }
 }

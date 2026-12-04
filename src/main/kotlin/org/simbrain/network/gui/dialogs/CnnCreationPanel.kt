@@ -48,7 +48,7 @@ class CnnCreationPanel(private val template: ConvolutionalNeuralNetwork.Creation
         }
     }
 
-    /** @param neurons what the field of the layer holds, which is a number only if the user typed one */
+    /** @param neurons the text in the field of the layer, which may not be a number once the user has edited it */
     private data class DenseLayerSpec(var neurons: String = "128")
 
     private val tensorLayers = mutableListOf<LayerSpec>()

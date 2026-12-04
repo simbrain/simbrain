@@ -1052,9 +1052,8 @@ private fun fromKey(options: Map<String, String>): String? = options.keys.firstO
 
 /** Paths for from=, leaving out a model that none of [types] can start from. What holds other models stays in. */
 private fun CommandShell.sourceCandidates(types: List<AttachedModelType<*>>, partial: String): List<Candidate> =
-    pathCandidates(partial.substringAfter("=")).filter { candidate ->
-        val value = resolveQuietly(candidate.text).singleOrNull()?.value
-        value == null || childrenOf(value) != null || types.any { it.sourceType.isInstance(value) }
+    pathCandidates(partial.substringAfter("=")) { value ->
+        childrenOf(value) != null || types.any { it.sourceType.isInstance(value) }
     }.map { Candidate("from=${it.text}", it.suffix) }
 
 /**
@@ -1159,7 +1158,10 @@ private fun CommandShell.attachedSettingCandidates(
         return if (canGiveFrom) looseMatches(listOf("from"), partial).map { Candidate(it, "=") } else emptyList()
     }
     val creation = types.firstNotNullOfOrNull { it.startingFrom(source.value) } ?: return emptyList()
-    return settingCandidates(creation.template, listOf("label"), prior, partial)
+    val candidates = settingCandidates(creation.template, listOf("label"), prior, partial)
+    // A size given as a word is the size of the array, and the command refuses the setting for it as well
+    val sizeGiven = Arguments.parse(prior.drop(1)).words.isNotEmpty()
+    return if (sizeGiven) candidates.filterNot { normalized(it.text.substringBefore("=")) == "numnodes" } else candidates
 }
 
 /**
@@ -1223,8 +1225,7 @@ private suspend fun CommandShell.addFromSource(
         models
     }
     val description = "Add ${type.label} from ${(source.value as? NetworkModel)?.id ?: source.name}"
-    val added = panelOf(network)?.makeAndAddWithUndo(description, make)
-        ?: make().filter { network.addNetworkModelAsync(it)?.also { adding -> adding.await() } != null }
+    val added = panelOf(network)?.makeAndAddWithUndo(description, make) ?: addUnrecorded(network, make())
     return "Added ${added.joinToString(" and ") { it.id.orEmpty() }}."
 }
 
@@ -1247,6 +1248,16 @@ private suspend fun CommandShell.targetNetwork(inPath: String?): Network {
  */
 private suspend fun CommandShell.addModels(network: Network, models: List<NetworkModel>, description: String): List<NetworkModel> {
     panelOf(network)?.let { return it.addWithUndo(models, description) }
+    return addUnrecorded(network, models)
+}
+
+/**
+ * Add [models] to a network that has no canvas, and so no undo history. All of them go in before any is waited
+ * for, so that stopping the wait can't leave a model in the network without what connects it.
+ *
+ * @return the models that went in
+ */
+private suspend fun addUnrecorded(network: Network, models: List<NetworkModel>): List<NetworkModel> {
     val added = mutableListOf<NetworkModel>()
     models.mapNotNull { model -> network.addNetworkModelAsync(model)?.also { added += model } }.awaitAll()
     return added

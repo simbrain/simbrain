@@ -22,7 +22,9 @@ import org.simbrain.network.core.NeuronArray
 import org.simbrain.network.core.TensorLayer
 import org.simbrain.network.core.TensorShape
 import org.simbrain.network.core.attachedModelTypes
+import org.simbrain.network.core.connecting
 import org.simbrain.network.core.networkModelTypes
+import org.simbrain.network.core.sizedToFit
 import org.simbrain.network.gui.dialogs.LayeredNetworkCreationPanel
 import org.simbrain.network.subnetworks.BackpropNetwork
 import org.simbrain.network.subnetworks.CnnPreset
@@ -276,6 +278,51 @@ class ModelCreationTest {
         }
         assertEquals(listOf<NetworkModel>(source), network.allModels.toList())
         assertTrue(source.outgoingFlattenConnectors.isEmpty())
+    }
+
+    @Test
+    fun `nothing is made from a model that has left the network`() {
+        val panel = newPanel()
+        val network = panel.network
+        val source = TensorLayer(TensorShape(2, 2, 1))
+        val flatten = attachedModelTypes.first { it.typeName == "flatten" }
+        runBlocking {
+            network.addNetworkModel(source)
+            network.deleteModels(listOf(source))
+            assertTrue(panel.addAttachedModel(flatten, source).isEmpty())
+        }
+        assertTrue(source.outgoingFlattenConnectors.isEmpty())
+        assertTrue(network.allModels.isEmpty())
+        assertTrue(panel.undoManager.undoStack.isEmpty())
+    }
+
+    @Test
+    fun `a model inside a subnetwork can be started from`() {
+        val panel = newPanel()
+        val network = panel.network
+        val cnn = networkModelTypes.first { it.typeName == "cnn" }.newTemplate().create(network) as ConvolutionalNeuralNetwork
+        val flatten = attachedModelTypes.first { it.typeName == "flatten" }
+        val inside = cnn.modelList.all.filterIsInstance<TensorLayer>().first { it.label == "Input" }
+        val added = runBlocking {
+            network.addNetworkModel(cnn)
+            panel.addAttachedModel(flatten, inside)
+        }
+        assertEquals(2, added.size)
+        assertSame(inside, (added.last() as FlattenConnector).source)
+    }
+
+    @Test
+    fun `a connector that fails while being made is taken off its source and the failure is passed on`() {
+        var unhooked = false
+        val failure = runCatching {
+            connecting<NeuronArray>({ unhooked = true }) { throw IllegalStateException("No.") }
+        }.exceptionOrNull()
+        assertTrue(unhooked)
+        assertEquals("No.", failure?.message)
+        assertEquals(
+            "A layer of that size is too large to make.",
+            runCatching { sizedToFit { DoubleArray(-1) } }.exceptionOrNull()?.message
+        )
     }
 
     @Test

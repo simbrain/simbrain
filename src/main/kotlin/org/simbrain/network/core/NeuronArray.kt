@@ -380,13 +380,14 @@ class NeuronArray(inputSize: Int) : ArrayLayer(inputSize), EditableObject, Attri
         override fun create(network: Network) = create()
 
         /** An array that [source] feeds, with the weight matrix between the two. */
-        override fun create(source: NeuronArray): List<NetworkModel> {
+        override fun create(source: NeuronArray): List<NetworkModel> = sizedToFit {
+            requireRoomFor(numNodes, source.size)
             val target = create()
             target.placeAfter(source)
             val weights = connecting({ source.outgoingConnectors.removeAll { it.target === target } }) {
                 WeightMatrix(source, target)
             }
-            return listOf(target, weights)
+            listOf(target, weights)
         }
 
         override val name = "Neuron array"

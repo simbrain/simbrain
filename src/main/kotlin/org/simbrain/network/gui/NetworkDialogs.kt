@@ -17,6 +17,7 @@ import org.simbrain.network.gui.dialogs.SynapseAdjustmentPanel
 import org.simbrain.network.gui.dialogs.createTestInputPanel
 import org.simbrain.network.subnetworks.ConvolutionalNeuralNetwork
 import org.simbrain.network.subnetworks.LayeredNetworkTemplate
+import org.simbrain.network.subnetworks.Subnetwork
 import org.simbrain.network.gui.dialogs.text.TextDialog
 import org.simbrain.network.gui.nodes.SynapseGroupNode
 import org.simbrain.network.gui.nodes.TextNode
@@ -149,12 +150,7 @@ fun NetworkPanel.attachedModelActions(source: NetworkModel): List<AbstractAction
                     createAttachedModelDialog(type, source)?.display(parent = this@attachedModelActions)
                 }
             } else {
-                type.startingFrom(source)?.let { creation ->
-                    // Made once nothing else can change the network, since making hooks the models to the source
-                    makeAndAddWithUndo(attachedModelDescription(type, source)) {
-                        attachedModels(creation, type) { showMessage(it, MessageKind.ERROR) }.orEmpty()
-                    }
-                }
+                addAttachedModel(type, source)
             }
         }
     }
@@ -188,6 +184,29 @@ fun NetworkPanel.createAttachedModelDialog(
         }
     }
 }
+
+/**
+ * Add what [type] makes from [source] with its settings as they are, as one step that can be undone. The models are
+ * made once nothing else can change the network, since making them hooks them to [source], and none are made if
+ * [source] has left the network by then.
+ *
+ * @param reportProblem shows the user why the models could not be made
+ * @return the models that went in
+ */
+suspend fun NetworkPanel.addAttachedModel(
+    type: AttachedModelType<*>,
+    source: NetworkModel,
+    reportProblem: (String) -> Unit = { showMessage(it, MessageKind.ERROR) }
+): List<NetworkModel> {
+    val creation = type.startingFrom(source) ?: return emptyList()
+    return makeAndAddWithUndo(attachedModelDescription(type, source)) {
+        if (network.holds(source)) attachedModels(creation, type, reportProblem).orEmpty() else emptyList()
+    }
+}
+
+/** Whether [model] is in the network, on its own or inside a subnetwork. */
+private fun Network.holds(model: NetworkModel) =
+    model in allModels || allModels.any { it is Subnetwork && model in it.modelList.all }
 
 private fun attachedModelDescription(type: AttachedModelType<*>, source: NetworkModel) =
     "Add ${type.label} from ${source.id}"

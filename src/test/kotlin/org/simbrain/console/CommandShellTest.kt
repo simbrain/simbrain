@@ -772,20 +772,42 @@ class CommandShellTest {
             "A layer of that size is too large to make.",
             shell.run("add conv from=net1/dot kernelSize=46341 numFilters=1")
         )
+        // A count of weights that wraps around to nothing
+        assertEquals(
+            "A layer of that size is too large to make.",
+            shell.run("add conv from=net1/dot kernelSize=32768 numFilters=4")
+        )
         assertTrue(dot.outgoingTensorConnectors.isEmpty())
         assertEquals(before, shell.network().allModels.toSet())
+
+        // A layer with more values than an array holds
+        shell.run("add tensor height=28 width=28 label=image")
+        val image = shell.network().getModels<TensorLayer>().first { it.label == "image" }
+        assertEquals(
+            "A layer of that size is too large to make.",
+            shell.run("add conv from=net1/image numFilters=3000000")
+        )
+        assertTrue(image.outgoingTensorConnectors.isEmpty())
     }
 
     @Test
-    fun `a pooling window that does not fit its input is refused`() {
+    fun `a pooling layer can be added to a tensor layer one cell high`() {
         val shell = shellWithNetwork()
+        shell.run("add tensor height=1 width=8 label=row")
+        assertEquals("Added TensorLayer_2 and PoolingConnector_1.", shell.run("add pool from=net1/row"))
+        val pooled = shell.network().getModels<TensorLayer>().first { it.id == "TensorLayer_2" }
+        assertEquals(TensorShape(1, 4, 1), pooled.shape)
+    }
+
+    @Test
+    fun `completion does not offer the size setting of an array whose size was given as a word`() {
+        val shell = shellWithNetwork()
+        shell.run("add array 6")
         assertEquals(
-            "Tensor layer 4 can't be made: A pooling window of 2 does not fit an input of 1x1",
-            shell.run("add cnn preset=lenet height=10 width=10")
+            "add array 3 from=net1/NeuronArray_1 label=",
+            shell.complete("add array 3 from=net1/NeuronArray_1 ").line
         )
-        shell.run("add tensor height=1 width=1 label=dot")
-        assertEquals("A pooling window of 2 does not fit an input of 1x1", shell.run("add pool from=net1/dot"))
-        assertTrue(shell.network().getModels<TensorLayer>().single().outgoingTensorConnectors.isEmpty())
+        assertTrue("numNodes" in shell.complete("add array from=net1/NeuronArray_1 ").options)
     }
 
     @Test

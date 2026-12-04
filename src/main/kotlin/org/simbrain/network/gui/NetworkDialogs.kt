@@ -49,31 +49,55 @@ fun NetworkPanel.showEditDialogsForSelectedModels() {
 
 /**
  * The dialog for creating a model of [type]: it shows the properties of the type's template, and on OK makes the
- * model and adds it to the network, where the addition can be undone.
+ * model and adds it to the network, where the addition can be undone. If the model can't be made from what was
+ * entered, the dialog says why and stays open, so that it can be corrected.
+ *
+ * @param reportProblem shows the user why a model could not be made
  */
-fun NetworkPanel.createModelCreationDialog(type: NetworkModelType): StandardDialog {
-    val dialog = type.newTemplate().createEditorDialog("Create ${type.label}") { template ->
-        val model = try {
-            // Asking for weights is for a dialog to do, which the template leaves alone
-            if (template is LanguageModel.CreationTemplate) {
-                template.create("").takeIf { it.obtainWeightsInteractive(network) }
-            } else {
-                template.create(network)
-            }
-        } catch (e: IllegalArgumentException) {
-            showMessage(e.message ?: "The ${type.label} could not be created.", MessageKind.ERROR)
-            null
-        } catch (e: IllegalStateException) {
-            showMessage(e.message ?: "The ${type.label} could not be created.", MessageKind.ERROR)
-            null
+fun NetworkPanel.createModelCreationDialog(
+    type: NetworkModelType,
+    reportProblem: (String) -> Unit = { showMessage(it, MessageKind.ERROR) }
+): StandardDialog {
+    val template = type.newTemplate()
+    val editor = AnnotatedPropertyEditor(listOf(template))
+    var model: NetworkModel? = null
+    return StandardDialog(editor).apply {
+        title = "Create ${type.label}"
+        setClosingCheck {
+            editor.commitChanges()
+            model = modelFrom(template, type, reportProblem)
+            model != null
         }
-        if (model != null) {
+        addCommitTask {
             // Started here rather than queued, so the model is in the network when the dialog closes
-            launch(start = CoroutineStart.UNDISPATCHED) { addWithUndo(listOf(model), "Add ${type.label}") }
+            model?.let { launch(start = CoroutineStart.UNDISPATCHED) { addWithUndo(listOf(it), "Add ${type.label}") } }
         }
+        type.helpUrl?.let { addButton(JButton(ShowHelpAction(it))) }
     }
-    type.helpUrl?.let { dialog.addButton(JButton(ShowHelpAction(it))) }
-    return dialog
+}
+
+/** The model that [template] describes, or null, with the reason given to [reportProblem], if it can't be made. */
+private fun NetworkPanel.modelFrom(
+    template: NetworkModelTemplate,
+    type: NetworkModelType,
+    reportProblem: (String) -> Unit
+): NetworkModel? {
+    fun turnedDown(e: RuntimeException): NetworkModel? {
+        reportProblem(e.message ?: "The ${type.label} could not be created.")
+        return null
+    }
+    return try {
+        // Asking for weights is for a dialog to do, which the template leaves alone
+        if (template is LanguageModel.CreationTemplate) {
+            template.create("").takeIf { it.obtainWeightsInteractive(network) }
+        } else {
+            template.create(network)
+        }
+    } catch (e: IllegalArgumentException) {
+        turnedDown(e)
+    } catch (e: IllegalStateException) {
+        turnedDown(e)
+    }
 }
 
 fun NetworkPanel.showAddNeuronArrayDialog(sourceNeuronArray: NeuronArray) {

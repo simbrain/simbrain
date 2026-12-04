@@ -77,10 +77,10 @@ class CommandUndoTest {
         val hopfield = network.allModels.filterIsInstance<Hopfield>().single()
         val parts = hopfield.modelList.all.mapNotNull { it.id }.sorted()
 
-        assertEquals("Undid: Add Hopfield", shell.run("undo"))
+        assertEquals("Undid: Add Hopfield network", shell.run("undo"))
         assertEquals(emptyList<NetworkModel>(), network.allModels.toList())
 
-        assertEquals("Redid: Add Hopfield", shell.run("redo"))
+        assertEquals("Redid: Add Hopfield network", shell.run("redo"))
         assertSame(hopfield, network.allModels.filterIsInstance<Hopfield>().single())
         assertEquals(parts, hopfield.modelList.all.mapNotNull { it.id }.sorted())
         assertEquals(4, hopfield.neuronGroup.neuronList.size)

@@ -158,7 +158,8 @@ class NetworkActions(val networkPanel: NetworkPanel) {
             description = "Add ${type.description}" + (shortcut?.let { " (${it.hint})" } ?: ""),
             keyboardShortcut = shortcut?.keys
         ) {
-            createModelCreationDialog(type).display()
+            // Actions of the panel run off the event thread, which is where a dialog has to be built
+            withContext(Dispatchers.Swing) { createModelCreationDialog(type).display(parent = networkPanel) }
         }
     }
 

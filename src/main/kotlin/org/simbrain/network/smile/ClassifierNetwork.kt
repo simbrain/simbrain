@@ -12,8 +12,12 @@ import org.simbrain.network.util.Direction
 import org.simbrain.network.util.alignNetworkModels
 import org.simbrain.network.util.offsetNeuronCollections
 import org.simbrain.util.UserParameter
+import org.simbrain.util.callNoArgConstructor
 import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.propertyeditor.GuiEditable
+import kotlin.reflect.KMutableProperty1
+import kotlin.reflect.full.findAnnotation
+import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.primaryConstructor
 
 /**
@@ -167,7 +171,25 @@ class ClassifierNetwork(
                 )
                 constructor.call(dataset, 0.8)
             }!!
+            classifier.takeChangedSettingsFrom(classifierType)
             return ClassifierNetwork(classifier)
+        }
+
+        /**
+         * Set on this classifier the settings that were changed on [configured], the classifier the template holds.
+         * A setting left alone keeps the default it has here, which can depend on the data, as the K of a nearest
+         * neighbors classifier does on the number of classes.
+         */
+        @Suppress("UNCHECKED_CAST")
+        private fun SimbrainClassifier.takeChangedSettingsFrom(configured: SimbrainClassifier) {
+            val untouched = configured::class.callNoArgConstructor()
+            configured::class.memberProperties
+                .filter { it.findAnnotation<UserParameter>() != null }
+                .filterIsInstance<KMutableProperty1<SimbrainClassifier, Any?>>()
+                .forEach { setting ->
+                    val value = setting.get(configured)
+                    if (value != setting.get(untouched)) setting.set(this, value)
+                }
         }
 
     }

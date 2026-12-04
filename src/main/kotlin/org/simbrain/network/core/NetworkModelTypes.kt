@@ -71,7 +71,7 @@ val networkModelTypes: List<NetworkModelType> = listOf(
         helpUrl = "https://docs.simbrain.net/docs/network/neurongroups/competitive.html"
     ) { CompetitiveNetwork.CompetitiveCreator() },
     NetworkModelType(
-        "hopfield", "Hopfield", "a Hopfield network", isSubnetwork = true,
+        "hopfield", "Hopfield network", "a Hopfield network", isSubnetwork = true,
         helpUrl = "https://docs.simbrain.net/docs/network/subnetworks/hopfield.html"
     ) { Hopfield.HopfieldCreator() },
     NetworkModelType(

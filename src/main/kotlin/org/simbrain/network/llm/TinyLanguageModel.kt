@@ -1086,7 +1086,12 @@ class TinyLanguageModel @XStreamConstructor constructor() : GenerativeModel(), N
             numLayers = numLayers,
         ))
 
-        override fun create(network: Network) = create()
+        override fun create(network: Network): TinyLanguageModel {
+            require(numHeads > 0 && embedDim % numHeads == 0) {
+                "Embedding dimension ($embedDim) must be a multiple of attention heads ($numHeads)."
+            }
+            return create()
+        }
 
         override val name = "Tiny language model"
     }

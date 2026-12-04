@@ -16,6 +16,10 @@ import org.simbrain.network.core.networkModelTypes
 import org.simbrain.network.gui.ConvLayerTemplate
 import org.simbrain.network.gui.NetworkPanel
 import org.simbrain.network.gui.dialogs.NetworkPreferences
+import org.simbrain.network.smile.ClassifierNetwork
+import org.simbrain.network.smile.SimbrainClassifier
+import org.simbrain.network.smile.classifiers.KNNClassifier
+import org.simbrain.network.smile.classifiers.SVMClassifier
 import org.simbrain.network.subnetworks.Hopfield
 import org.simbrain.network.updaterules.SigmoidalRule
 import org.simbrain.workspace.Workspace
@@ -474,21 +478,19 @@ class CommandShellTest {
     @Test
     fun `add names the settings there are when given one that is not`() {
         val shell = shellWithNetwork()
-        assertEquals(
-            "hopfield has no setting size. Settings, with their defaults: numNeurons=36 layout=Grid",
-            shell.run("add hopfield size=9")
-        )
-        assertEquals(
-            "hopfield takes its settings by name, as in key=value. Settings, with their defaults: numNeurons=36 layout=Grid",
-            shell.run("add hopfield 9")
-        )
+        val settings = "Settings, with their defaults: numNeurons=36 layout=Grid. A label and other properties of the model itself can be given too."
+        assertEquals("hopfield has no setting size. $settings", shell.run("add hopfield size=9"))
+        assertEquals("hopfield takes its settings by name, as in key=value. $settings", shell.run("add hopfield 9"))
         assertEquals(0, shell.network().allModels.filterIsInstance<Hopfield>().size)
     }
 
     @Test
     fun `add reports settings that do not describe a model that can be made`() {
         val shell = shellWithNetwork()
-        assertEquals("embedDim 20 not divisible by 3 heads", shell.run("add tinylanguagemodel embedDim=20 numHeads=3"))
+        assertEquals(
+            "Embedding dimension (20) must be a multiple of attention heads (3).",
+            shell.run("add tinylanguagemodel embedDim=20 numHeads=3")
+        )
         assertEquals(3, shell.network().allModels.size)
     }
 
@@ -496,9 +498,48 @@ class CommandShellTest {
     fun `add completes kinds of model, their settings, and values that are chosen from a list`() {
         val shell = shellWithNetwork()
         assertEquals("add hopfield ", shell.complete("add hop").line)
-        assertEquals(listOf("numNeurons", "layout"), shell.complete("add hopfield ").options)
-        assertEquals("add hopfield numNeurons=4 layout=", shell.complete("add hopfield numNeurons=4 ").line)
+        assertEquals(listOf("numNeurons", "layout", "label", "in"), shell.complete("add hopfield ").options)
+        assertEquals("add hopfield numNeurons=4 la", shell.complete("add hopfield numNeurons=4 la").line)
+        assertEquals(listOf("layout", "label"), shell.complete("add hopfield numNeurons=4 la").options)
         assertEquals("add hopfield layout=Line ", shell.complete("add hopfield layout=li").line)
+        assertEquals("add tensor label=", shell.complete("add tensor lab").line)
+    }
+
+    @Test
+    fun `add completes the values of a nested setting for the type chosen earlier on the line`() {
+        val shell = shellWithNetwork()
+        assertEquals(
+            "add hopfield layout=line layout.orientation=Vertical ",
+            shell.complete("add hopfield layout=line layout.orientation=v").line
+        )
+        // The classifier chosen has no kernel, though the default one does
+        val line = "add classifier classifierType=KNNClassifier classifierType.kernelType=g"
+        assertEquals(line, shell.complete(line).line)
+        assertEquals(emptyList<String>(), shell.complete(line).options)
+    }
+
+    @Test
+    fun `a setting of an object chosen earlier on the line is set on that object`() {
+        val shell = shellWithNetwork()
+        shell.run("add hopfield numNeurons=3 layout=line layout.spacing=20")
+        val xs = shell.network().allModels.filterIsInstance<Hopfield>().single().neuronGroup.neuronList.map { it.x }.sorted()
+        assertEquals(listOf(20.0, 20.0), xs.zipWithNext { a, b -> b - a })
+    }
+
+    @Test
+    fun `settings of the kind of classifier reach the classifier that is made`() {
+        val shell = shellWithNetwork()
+        fun classifierOf(line: String): SimbrainClassifier {
+            val before = shell.network().allModels.toSet()
+            shell.run(line)
+            return ((shell.network().allModels - before).single() as ClassifierNetwork).classifier
+        }
+        assertEquals(3, (classifierOf("add classifier nout=4 classifierType=KNNClassifier classifierType.k=3") as KNNClassifier).k)
+        // Left alone, K follows the number of classes
+        assertEquals(4, (classifierOf("add classifier nout=4 classifierType=KNNClassifier") as KNNClassifier).k)
+        val svm = classifierOf("add classifier classifierType.kernelType=linear classifierType.C=10") as SVMClassifier
+        assertEquals(SVMClassifier.KernelType.Linear, svm.kernelType)
+        assertEquals(10.0, svm.C)
     }
 
     @Test

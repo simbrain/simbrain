@@ -1,3 +1,8 @@
+/**
+ * The discrete Hopfield network, and [Hopfield.HopfieldCreator], the template that the Insert menu and the command
+ * line make one from. Laying out the neurons is part of creating the network, so it is done by the template rather
+ * than by whatever asks for the network.
+ */
 package org.simbrain.network.subnetworks
 
 import org.simbrain.network.core.*
@@ -224,6 +229,7 @@ class Hopfield : Subnetwork, UnsupervisedNetwork {
 
     /**
      * Helper class for creating new Hopfield nets using [org.simbrain.util.propertyeditor.AnnotatedPropertyEditor].
+     * It is also what the command line fills in to add one.
      */
     class HopfieldCreator : NetworkModelTemplate {
 

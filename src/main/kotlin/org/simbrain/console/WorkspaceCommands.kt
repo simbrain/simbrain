@@ -1028,15 +1028,36 @@ private fun settingsOf(template: NetworkModelTemplate): String = settablePropert
     "${property.name}=${quoted(text)}"
 }
 
+/** Options that add takes for any model made from a template, besides the settings of the template. */
+private val MODEL_OPTIONS = listOf("label", "in")
+
+/**
+ * Apply to [template] the options that are settings of it, in the order given. Each is looked up as it is reached,
+ * since an earlier option can change what a later one refers to, as layout=line does for layout.spacing.
+ *
+ * @return the options that are not settings of the template
+ */
+private fun applySettings(template: NetworkModelTemplate, options: Map<String, String>): Map<String, String> {
+    val others = linkedMapOf<String, String>()
+    for ((key, value) in options) {
+        if (findProperty(template, key) != null) assign(template, key, value) else others[key] = value
+    }
+    return others
+}
+
 private fun settingCandidates(type: NetworkModelType, prior: List<String>, partial: String): List<Candidate> {
     val template = type.newTemplate()
+    // What was typed so far is applied, so that what is offered next fits it. A value that can't be used yet is the
+    // command's to report, not completion's.
+    val given = Arguments.parse(prior.drop(1)).options
+    runCatching { applySettings(template, given) }
     if ("=" in partial) {
         val key = partial.substringBefore("=")
         val options = findProperty(template, key)?.let(::valueOptions).orEmpty()
         return looseMatches(options, partial.substringAfter("=")).map { Candidate("$key=$it") }
     }
-    val given = prior.filter { "=" in it }.map { normalized(it.substringBefore("=")) }
-    val names = settableProperties(template).map { it.name }.filterNot { normalized(it) in given }
+    val used = given.keys.map(::normalized)
+    val names = (settableProperties(template).map { it.name } + MODEL_OPTIONS).filterNot { normalized(it) in used }
     return looseMatches(names, partial).map { Candidate(it, "=") }
 }
 
@@ -1046,12 +1067,12 @@ private fun settingCandidates(type: NetworkModelType, prior: List<String>, parti
  */
 private suspend fun CommandShell.addFromTemplate(type: NetworkModelType, arguments: Arguments): String {
     val template = type.newTemplate()
-    val settings = "Settings, with their defaults: ${settingsOf(template)}"
+    val settings = "Settings, with their defaults: ${settingsOf(template)}. A label and other properties of the " +
+            "model itself can be given too."
     if (arguments.words.size > 1) fail("${type.typeName} takes its settings by name, as in key=value. $settings")
     val options = arguments.options.toMutableMap()
     val network = targetNetwork(options.remove("in"))
-    val (templateOptions, modelOptions) = options.entries.partition { findProperty(template, it.key) != null }
-    templateOptions.forEach { (key, value) -> assign(template, key, value) }
+    val modelOptions = applySettings(template, options)
     val model = try {
         template.create(network)
     } catch (e: IllegalArgumentException) {
@@ -1059,8 +1080,8 @@ private suspend fun CommandShell.addFromTemplate(type: NetworkModelType, argumen
     } catch (e: IllegalStateException) {
         fail(e.message ?: "The ${type.label} could not be created.")
     }
-    modelOptions.firstOrNull { findProperty(model, it.key) == null }
-        ?.let { fail("${type.typeName} has no setting ${it.key}. $settings") }
+    modelOptions.keys.firstOrNull { findProperty(model, it) == null }
+        ?.let { fail("${type.typeName} has no setting $it. $settings") }
     modelOptions.forEach { (key, value) -> assign(model, key, value) }
     addModels(network, listOf(model), "Add ${type.label}")
     return "Added ${model.id}."

@@ -1,27 +1,27 @@
+/**
+ * The editor a creation dialog shows for a [LayeredNetworkTemplate]: one row per layer, with its number of neurons and
+ * its type. The property editor has no way to show a list of layers, so this stands in for it; making the network
+ * and adding it are left to the dialog, as for any other template.
+ */
 package org.simbrain.network.gui.dialogs
 
-import org.simbrain.network.gui.NetworkPanel
-import org.simbrain.network.gui.addSubnetworkAction
-import org.simbrain.network.subnetworks.BackpropNetwork
-import org.simbrain.network.subnetworks.FeedForward
-import org.simbrain.network.updaterules.LinearRule
-import org.simbrain.network.updaterules.NeuronUpdateRule
-import org.simbrain.network.updaterules.SigmoidalRule
-import org.simbrain.network.util.MatrixDataHolder
-import org.simbrain.network.util.ScalarDataHolder
+import org.simbrain.network.subnetworks.LayerList
+import org.simbrain.network.subnetworks.LayerSpec
+import org.simbrain.network.subnetworks.LayerType
+import org.simbrain.network.subnetworks.LayeredNetworkTemplate
+import org.simbrain.util.MessageKind
+import org.simbrain.util.showMessage
 import java.awt.Dimension
 import java.awt.FlowLayout
-import java.awt.Window
 import javax.swing.*
 
 /**
- * Panel for creating a feed-forward layered network.
- *
- * @author Jeff Yoshimi
+ * @param template the template whose layers are shown, and are set by [commit]
+ * @param onRowsChanged called when the number of rows has changed, for the window to fit itself to them
  */
 class LayeredNetworkCreationPanel(
-    initialNumLayers: Int,
-    private val parent: Window
+    private val template: LayeredNetworkTemplate,
+    private val onRowsChanged: () -> Unit
 ) : JPanel() {
 
     private val mainPanel: Box = Box.createVerticalBox()
@@ -33,16 +33,17 @@ class LayeredNetworkCreationPanel(
      */
     private val layerPanel: Box = Box.createVerticalBox()
 
-    private val layerList: MutableList<LayerCreationPanel> = ArrayList()
+    /** The rows, from the input layer to the output layer. They are shown the other way up, output on top. */
+    private val rows: MutableList<LayerCreationPanel> = ArrayList()
 
     init {
         val header = Box.createHorizontalBox()
         header.alignmentX = RIGHT_ALIGNMENT
         header.add(JLabel("Number of layers: "))
-        layersTF.text = "" + initialNumLayers
+        layersTF.text = "" + template.layers.layers.size
         layersTF.columns = 3
         val applyButton = JButton("Change")
-        applyButton.addActionListener { initPanel(layersTF.text.toInt()) }
+        applyButton.addActionListener { changeNumberOfLayers() }
         header.add(layersTF)
         header.add(applyButton)
         mainPanel.add(header)
@@ -52,95 +53,68 @@ class LayeredNetworkCreationPanel(
 
         // Add layer panel
         mainPanel.add(layerPanel)
-        initPanel(layersTF.text.toInt())
+        showRows(template.layers)
         add(mainPanel)
+    }
+
+    private fun changeNumberOfLayers() {
+        val numLayers = layersTF.text.trim().toIntOrNull()?.takeIf { it >= LayerList.MIN_LAYERS }
+        if (numLayers == null) {
+            showMessage(
+                "The number of layers must be a whole number, ${LayerList.MIN_LAYERS} or more.", MessageKind.ERROR
+            )
+            return
+        }
+        showRows(LayerList.ofSizes(*IntArray(numLayers) { DEFAULT_LAYER_SIZE }))
+        onRowsChanged()
     }
 
     /**
      * Re-initialize the panels, with one layer editor per row.
      */
-    private fun initPanel(numLayers: Int) {
+    private fun showRows(layers: LayerList) {
         layerPanel.removeAll()
-        layerList.clear()
-        for (i in numLayers downTo 1) {
-            var layer: LayerCreationPanel
-            if (i == 1) {
-                layer = LayerCreationPanel(DEFAULT_NEURON_TYPES, "Input layer", 5)
-                layer.setComboBox("Linear")
-            } else if (i == numLayers) {
-                layer = LayerCreationPanel(DEFAULT_NEURON_TYPES, "Output layer", 5)
-                layer.setComboBox("Sigmoid")
-            } else {
-                layer = if (numLayers == 3) {
-                    LayerCreationPanel(DEFAULT_NEURON_TYPES, "Hidden layer", 5)
-                } else {
-                    LayerCreationPanel(
-                        DEFAULT_NEURON_TYPES,
-                        "Hidden layer " + (i - 1),
-                        5
-                    )
-                }
-                layer.setComboBox("Sigmoid")
+        rows.clear()
+        val numLayers = layers.layers.size
+        layers.layers.forEachIndexed { index, spec ->
+            val label = when {
+                index == 0 -> "Input layer"
+                index == numLayers - 1 -> "Output layer"
+                numLayers == 3 -> "Hidden layer"
+                else -> "Hidden layer $index"
             }
-            layerList.add(layer)
-            layerPanel.add(layer)
+            rows.add(LayerCreationPanel(label, spec))
+        }
+        rows.asReversed().forEach {
+            layerPanel.add(it)
             layerPanel.add(JSeparator(SwingConstants.HORIZONTAL))
         }
-        parent.pack()
-        parent.setLocationRelativeTo(null)
+        layerPanel.revalidate()
     }
 
     /**
-     * Create the layered network.
+     * Set the layers of the template to what the rows show.
      *
-     * @param panel network panel to create the network in.
-     * @param type  what type of feed forward network to create. Current options
-     * are "Backprop" and "FeedForward".
+     * @throws IllegalArgumentException if a row does not hold a number of neurons, with a message for the user
      */
-    fun commit(panel: NetworkPanel, type: String?) {
-        // Set topology
-        val topology = IntArray(layerList.size)
-        var i = layerList.size - 1
-        for (layer in layerList) {
-            topology[i] = layer.numNeurons
-            i--
-        }
-
-        // Create network
-        val net = when (type) {
-            "Backprop" -> BackpropNetwork(topology, panel.network.placementManager.insertionLocation)
-            "FeedForward" -> FeedForward(topology, panel.network.placementManager.insertionLocation)
-            else -> FeedForward(topology, panel.network.placementManager.insertionLocation)
-        }
-
-        // Set neuron types
-        for (j in net.layerList.indices) {
-            net.layerList[j].updateRule = layerList[net.layerList.size - 1 - j].neuronType!!
-        }
-
-        addSubnetworkAction(networkPanel = panel) { net }
+    fun commit() {
+        template.layers = LayerList(rows.map { it.spec })
     }
 
     /**
      * JPanel which contains information about one layer of a layered network.
      * Displayed as: Custom label | Number of Neurons: [TextField] Neuron Type: [ComboBox]
      */
-    class LayerCreationPanel(
-        private val neuronTypeMap: HashMap<String?, NeuronUpdateRule<ScalarDataHolder, MatrixDataHolder>?>,
-        label: String?,
-        numNeurons: Int
-    ) : JPanel() {
+    class LayerCreationPanel(private val label: String, initial: LayerSpec) : JPanel() {
 
         private val numNeuronsField = JTextField()
 
-        private val neuronTypeComboBox: JComboBox<String?>
+        private val neuronTypeComboBox = JComboBox(LayerType.entries.toTypedArray())
 
         init {
             numNeuronsField.columns = 2
-            numNeuronsField.text = "" + numNeurons
-
-            // Set up combo box
-            neuronTypeComboBox = JComboBox(neuronTypeMap.keys.toTypedArray<String?>())
+            numNeuronsField.text = "" + initial.size
+            neuronTypeComboBox.selectedItem = initial.type
 
             // Lay out all components horizontally
             val component = Box.createHorizontalBox()
@@ -152,7 +126,6 @@ class LayeredNetworkCreationPanel(
             component.add(Box.createHorizontalStrut(20))
             val numNeuronsLabel = JLabel("Number of neurons:")
             component.add(numNeuronsLabel)
-            numNeuronsField.text = "5"
             component.add(numNeuronsField)
             component.add(Box.createHorizontalStrut(15))
             val typeLabel = JLabel("Neuron type:")
@@ -164,37 +137,16 @@ class LayeredNetworkCreationPanel(
             add(component)
         }
 
-        constructor(label: String?, numNeurons: Int) : this(DEFAULT_NEURON_TYPES, label, numNeurons)
-
-        val neuronType: NeuronUpdateRule<ScalarDataHolder, MatrixDataHolder>?
-            get() = neuronTypeMap[neuronTypeComboBox.selectedItem]
-
-        val numNeurons: Int
-            get() = numNeuronsField.text.toInt()
-
-        fun setComboBox(item: String?) {
-            neuronTypeComboBox.selectedItem = item
-        }
+        /** @throws IllegalArgumentException if the row does not hold a number of neurons */
+        val spec: LayerSpec
+            get() {
+                val size = numNeuronsField.text.trim().toIntOrNull()?.takeIf { it > 0 }
+                    ?: throw IllegalArgumentException("$label needs a whole number of neurons, 1 or more.")
+                return LayerSpec(size, neuronTypeComboBox.selectedItem as LayerType)
+            }
     }
 
     companion object {
-        /**
-         * Maps string values to corresponding NeuronUpdateRules for the combo-boxes
-         * governing desired Neuron type for a given layer.
-         */
-        var DEFAULT_NEURON_TYPES: HashMap<String?, NeuronUpdateRule<*, *>?> = HashMap()
-
-        /**
-         * Default mapping of Strings to NeuronUpdateRules.
-         */
-        init {
-            DEFAULT_NEURON_TYPES["Linear"] = LinearRule()
-            val sig0 = SigmoidalRule()
-            // sig0.setSquashFunctionType(SquashingFunctionEnum.LOGISTIC);
-            DEFAULT_NEURON_TYPES["Sigmoid"] = sig0
-            val sig1 = SigmoidalRule()
-            // sig1.setSquashFunctionType(SquashingFunctionEnum.LOGISTIC);
-            DEFAULT_NEURON_TYPES["Sigmoid"] = sig1
-        }
+        private const val DEFAULT_LAYER_SIZE = 5
     }
 }

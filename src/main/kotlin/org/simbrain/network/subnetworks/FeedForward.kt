@@ -1,11 +1,24 @@
+/**
+ * The feed-forward network, and what describes one before it is made: [LayerList], the size and type of each layer,
+ * and [LayeredNetworkTemplate], the template that the Insert menu and the command line fill in. The Backprop network
+ * is created from the same description.
+ */
 package org.simbrain.network.subnetworks
 
 import org.simbrain.network.core.Network
+import org.simbrain.network.core.NetworkModelTemplate
 import org.simbrain.network.core.NeuronArray
 import org.simbrain.network.core.WeightMatrix
 import org.simbrain.network.core.randomizeBiases
+import org.simbrain.network.updaterules.LinearRule
+import org.simbrain.network.updaterules.NeuronUpdateRule
+import org.simbrain.network.updaterules.SigmoidalRule
 import org.simbrain.network.util.Direction
+import org.simbrain.network.util.MatrixDataHolder
+import org.simbrain.network.util.ScalarDataHolder
 import org.simbrain.network.util.offsetNetworkModel
+import org.simbrain.util.UserParameter
+import org.simbrain.util.propertyeditor.TextValue
 import org.simbrain.util.stats.ProbabilityDistribution
 import org.simbrain.util.stats.distributions.NormalDistribution
 import java.awt.geom.Point2D
@@ -84,6 +97,10 @@ open class FeedForward : Subnetwork {
 
     override val name: String
         get() = "Feedforward"
+
+    class CreationTemplate : LayeredNetworkTemplate() {
+        override fun newNetwork(sizes: IntArray, location: Point2D) = FeedForward(sizes, location)
+    }
 
     override fun onCommit() {}
 
@@ -178,5 +195,91 @@ open class FeedForward : Subnetwork {
 
         copy.outputLayer = lastLayer
         return copy
+    }
+}
+
+/**
+ * What the neurons of a layer compute, among the kinds a layered network can be created with.
+ *
+ * @param newRule makes the update rule of a layer of this type. Each layer gets a rule of its own.
+ */
+enum class LayerType(
+    private val label: String,
+    val newRule: () -> NeuronUpdateRule<ScalarDataHolder, MatrixDataHolder>
+) {
+    LINEAR("Linear", { LinearRule() }),
+    SIGMOID("Sigmoid", { SigmoidalRule() });
+
+    override fun toString() = label
+
+    companion object {
+
+        /** @throws IllegalArgumentException if no type has the name given, ignoring case */
+        fun named(name: String): LayerType = entries.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
+            ?: throw IllegalArgumentException(
+                "Unknown layer type: $name. Options: ${entries.joinToString(", ") { it.name.lowercase() }}"
+            )
+    }
+}
+
+data class LayerSpec(val size: Int, val type: LayerType) {
+    override fun toString() = "$size:${type.name.lowercase()}"
+}
+
+/**
+ * The layers of a layered network that is yet to be made, from input to output. As text it is the size of each layer
+ * with its type, separated by commas, as in `4:linear,6:sigmoid,2:sigmoid`. A type left out, as in `4,6,2`, is the
+ * usual one for the place of the layer: linear for the input layer and sigmoid for the others.
+ */
+data class LayerList(val layers: List<LayerSpec>) : TextValue {
+
+    init {
+        require(layers.size >= MIN_LAYERS) { "A layered network needs at least $MIN_LAYERS layers." }
+        layers.forEach { require(it.size > 0) { "A layer needs at least one neuron." } }
+    }
+
+    val sizes: IntArray get() = layers.map { it.size }.toIntArray()
+
+    override fun fromText(text: String) = LayerList(
+        text.split(",").mapIndexed { index, part ->
+            val size = part.substringBefore(":").trim().toIntOrNull() ?: throw IllegalArgumentException(
+                "A layer is written as its number of neurons, with a type if wanted, as in 6 or 6:sigmoid: $part"
+            )
+            LayerSpec(size, if (":" in part) LayerType.named(part.substringAfter(":")) else usualType(index))
+        }
+    )
+
+    override fun toString() = layers.joinToString(",")
+
+    companion object {
+
+        const val MIN_LAYERS = 2
+
+        /** The type a layer has unless another is chosen, by its place counting from the input layer at 0. */
+        fun usualType(index: Int) = if (index == 0) LayerType.LINEAR else LayerType.SIGMOID
+
+        /** Layers of the sizes given, from input to output, each of the usual type for its place. */
+        fun ofSizes(vararg sizes: Int) = LayerList(sizes.mapIndexed { index, size -> LayerSpec(size, usualType(index)) })
+    }
+}
+
+/**
+ * Describes a layered network to create: a [FeedForward] network or one of its kinds, as [newNetwork] decides.
+ */
+abstract class LayeredNetworkTemplate : NetworkModelTemplate {
+
+    @UserParameter(
+        label = "Layers",
+        description = "The number of neurons in each layer and its type, from input to output",
+        order = 10
+    )
+    var layers = LayerList.ofSizes(5, 5, 5)
+
+    protected abstract fun newNetwork(sizes: IntArray, location: Point2D): FeedForward
+
+    override fun create(network: Network): FeedForward {
+        val created = newNetwork(layers.sizes, network.placementManager.insertionLocation)
+        created.layerList.zip(layers.layers).forEach { (layer, spec) -> layer.updateRule = spec.type.newRule() }
+        return created
     }
 }

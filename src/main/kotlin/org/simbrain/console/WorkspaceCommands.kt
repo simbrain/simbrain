@@ -323,6 +323,8 @@ val workspaceCommands: CommandRegistry = commands {
             Example("Add a Hopfield network of 16 neurons laid out in a line", "add hopfield numNeurons=16 layout=line"),
             Example("Add a tensor layer with three channels, labelled image", "add tensor height=8 width=8 channels=3 label=image"),
             Example("Add a simple recurrent network to net1", "add srn in=net1 nin=4 nhidden=6 nout=2"),
+            Example("Add a backprop network by the size of each layer, from input to output", "add backprop layers=4,6,2"),
+            Example("Add a feed forward network, choosing the type of some layers", "add feedforward layers=4,8:linear,8,2:linear"),
             Example("Add a time series plot named plot2", "add timeseries plot2"),
             Example("Build a small network from scratch and give it random activations", "add network demo", "add neurons 10 in=demo", "set demo/Neuron_* activation=rand()")
         ),

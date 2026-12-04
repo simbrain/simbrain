@@ -106,6 +106,7 @@ Give a network node a `ShapeCaption` only when its drawing hides its shape, as w
 2. Put anything a dialog would do after creating the model, such as applying a layout, in `create`
 3. Add it to `networkModelTypes` in `network/core/NetworkModelTypes.kt`. That gives it an Insert menu item, a creation dialog, and an `add <type>` command at the command line, all with undo
 4. Do not write a creation dialog or an undo action for it by hand
+5. A setting the property editor can't show, such as a list of layers, still lives on the template. Make its type a `TextValue` so the command line can set it, and give the template an editor panel in `templateEditor` in `NetworkDialogs.kt`; the shared dialog still creates the model and records the undo (see `LayeredNetworkTemplate`)
 
 ## User-Editable Properties
 

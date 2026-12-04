@@ -20,7 +20,10 @@ import org.simbrain.network.smile.ClassifierNetwork
 import org.simbrain.network.smile.SimbrainClassifier
 import org.simbrain.network.smile.classifiers.KNNClassifier
 import org.simbrain.network.smile.classifiers.SVMClassifier
+import org.simbrain.network.subnetworks.BackpropNetwork
+import org.simbrain.network.subnetworks.FeedForward
 import org.simbrain.network.subnetworks.Hopfield
+import org.simbrain.network.updaterules.LinearRule
 import org.simbrain.network.updaterules.SigmoidalRule
 import org.simbrain.workspace.Workspace
 import java.util.concurrent.CopyOnWriteArrayList
@@ -447,6 +450,48 @@ class CommandShellTest {
             assertEquals("Added ${added.id}.", result, type.typeName)
             assertEquals(type.newTemplate().create(shell.network())::class, added::class, type.typeName)
         }
+    }
+
+    @Test
+    fun `add makes a layered network from the size of each layer, with the usual types`() {
+        val shell = shellWithNetwork()
+        shell.run("add feedforward layers=4,6,2")
+        val layers = shell.network().allModels.filterIsInstance<FeedForward>().single().layerList
+        assertEquals(listOf(4, 6, 2), layers.map { it.size })
+        assertEquals(listOf(LinearRule::class, SigmoidalRule::class, SigmoidalRule::class), layers.map { it.updateRule::class })
+    }
+
+    @Test
+    fun `add gives a layer the type written after its size, and each layer a rule of its own`() {
+        val shell = shellWithNetwork()
+        shell.run("add backprop layers=3,4:Sigmoid,5,2:linear")
+        val network = shell.network().allModels.filterIsInstance<BackpropNetwork>().single()
+        val rules = network.layerList.map { it.updateRule }
+        assertEquals(listOf(3, 4, 5, 2), network.layerList.map { it.size })
+        assertEquals(
+            listOf(LinearRule::class, SigmoidalRule::class, SigmoidalRule::class, LinearRule::class),
+            rules.map { it::class }
+        )
+        assertEquals(rules.size, rules.distinctBy { System.identityHashCode(it) }.size)
+    }
+
+    @Test
+    fun `layers that can't be used are refused with what is wrong`() {
+        val shell = shellWithNetwork()
+        val before = shell.network().allModels.toSet()
+        assertEquals("A layered network needs at least 2 layers.", shell.run("add feedforward layers=4"))
+        assertEquals("A layer needs at least one neuron.", shell.run("add feedforward layers=4,0"))
+        assertEquals("Unknown layer type: relu. Options: linear, sigmoid", shell.run("add feedforward layers=4:relu,2"))
+        assertEquals(
+            "A layer is written as its number of neurons, with a type if wanted, as in 6 or 6:sigmoid: six",
+            shell.run("add feedforward layers=4,six")
+        )
+        assertEquals(
+            "feedforward takes its settings by name, as in key=value. Settings, with their defaults: " +
+                "layers=5:linear,5:sigmoid,5:sigmoid. A label and other properties of the model itself can be given too.",
+            shell.run("add feedforward 4 6 2")
+        )
+        assertEquals(before, shell.network().allModels.toSet())
     }
 
     @Test

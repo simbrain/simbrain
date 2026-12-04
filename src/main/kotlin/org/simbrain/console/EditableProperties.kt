@@ -10,6 +10,7 @@ import org.simbrain.util.invokeLegacySetter
 import org.simbrain.util.propertyeditor.CopyableObject
 import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.propertyeditor.GuiEditable
+import org.simbrain.util.propertyeditor.TextValue
 import org.simbrain.util.propertyeditor.TypeOptionVisibility
 import java.math.BigDecimal
 import java.math.MathContext
@@ -215,6 +216,11 @@ private fun convert(property: EditableProperty, text: String, context: Expressio
         cls == Boolean::class -> parseBoolean(property, text)
         cls == String::class -> text
         cls?.java?.isEnum == true -> chooseEnum(cls.java.enumConstants, text, property.name)
+        property.value is TextValue -> try {
+            (property.value as TextValue).fromText(text)
+        } catch (e: IllegalArgumentException) {
+            fail(e.message ?: "${property.name} can't be set to $text.")
+        }
         else -> {
             val types = typeList(property) ?: fail("${property.name} can't be set from the command line.")
             chooseOption(types, text, property.name).kotlin.callNoArgConstructor()

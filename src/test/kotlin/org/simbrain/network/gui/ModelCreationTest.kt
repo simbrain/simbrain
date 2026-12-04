@@ -16,13 +16,25 @@ import org.simbrain.network.core.NetworkModelTemplate
 import org.simbrain.network.core.NetworkModelType
 import org.simbrain.network.core.NeuronArray
 import org.simbrain.network.core.networkModelTypes
+import org.simbrain.network.gui.dialogs.LayeredNetworkCreationPanel
+import org.simbrain.network.subnetworks.BackpropNetwork
+import org.simbrain.network.subnetworks.FeedForward
+import org.simbrain.network.subnetworks.LayerType
 import org.simbrain.network.subnetworks.Subnetwork
+import org.simbrain.network.updaterules.LinearRule
+import org.simbrain.network.updaterules.SigmoidalRule
 import org.simbrain.util.StandardDialog
+import java.awt.Component
+import java.awt.Container
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 import javax.swing.Action
+import javax.swing.JButton
+import javax.swing.JComboBox
+import javax.swing.JLabel
 import javax.swing.JMenu
 import javax.swing.JMenuItem
+import javax.swing.JTextField
 import javax.swing.KeyStroke
 import javax.swing.SwingUtilities
 
@@ -79,7 +91,7 @@ class ModelCreationTest {
         val panel = newPanel()
         assertEquals(
             listOf(
-                "Backprop...", "BPTT (backprop through time)...", "Competitive network...",
+                "Backprop network...", "BPTT (backprop through time)...", "Competitive network...",
                 "Convolutional neural network...", "Feed forward network...", "Hopfield network...",
                 "Restricted Boltzmann machine...", "SOM network...", "SRN (simple recurrent network)..."
             ),
@@ -112,6 +124,65 @@ class ModelCreationTest {
             assertSame(model, network.allModels.single(), type.typeName)
             assertEquals(parts, (model as? Subnetwork)?.modelList?.all?.mapNotNull { it.id }?.sorted(), type.typeName)
         }
+    }
+
+    private fun Container.allDescendants(): List<Component> =
+        components.flatMap { listOf(it) + ((it as? Container)?.allDescendants() ?: emptyList()) }
+
+    private inline fun <reified T : Component> Container.descendants(): List<T> = allDescendants().filterIsInstance<T>()
+
+    @Test
+    fun `a layered network is made with the size and type chosen in each row of its dialog`() {
+        val panel = newPanel()
+        val type = networkModelTypes.first { it.typeName == "backprop" }
+        onSwing {
+            val dialog = panel.createModelCreationDialog(type)
+            // Rows run from the output layer at the top to the input layer
+            val (outputRow, hiddenRow, inputRow) = dialog.contentPane.descendants<LayeredNetworkCreationPanel.LayerCreationPanel>()
+            outputRow.descendants<JTextField>().single().text = "2"
+            outputRow.descendants<JComboBox<*>>().single().selectedItem = LayerType.LINEAR
+            hiddenRow.descendants<JTextField>().single().text = "7"
+            inputRow.descendants<JTextField>().single().text = "3"
+            dialog.okButton.doClick()
+        }
+        val layers = (panel.network.allModels.single() as BackpropNetwork).layerList
+        assertEquals(listOf(3, 7, 2), layers.map { it.size })
+        assertEquals(listOf(LinearRule::class, SigmoidalRule::class, LinearRule::class), layers.map { it.updateRule::class })
+    }
+
+    @Test
+    fun `a layered network dialog shows a row for each of the number of layers asked for`() {
+        val panel = newPanel()
+        val type = networkModelTypes.first { it.typeName == "feedforward" }
+        onSwing {
+            val dialog = panel.createModelCreationDialog(type)
+            val editor = dialog.contentPane as LayeredNetworkCreationPanel
+            // The first field holds the number of layers
+            editor.descendants<JTextField>().first().text = "5"
+            editor.descendants<JButton>().first { it.text == "Change" }.doClick()
+            assertEquals(
+                listOf("Output layer", "Hidden layer 3", "Hidden layer 2", "Hidden layer 1", "Input layer"),
+                editor.descendants<LayeredNetworkCreationPanel.LayerCreationPanel>()
+                    .map { row -> row.descendants<JLabel>().first().text }
+            )
+            dialog.okButton.doClick()
+        }
+        assertEquals(5, (panel.network.allModels.single() as FeedForward).layerList.size)
+    }
+
+    @Test
+    fun `a layered network dialog with a row that is not a number of neurons says so and stays open`() {
+        val panel = newPanel()
+        val type = networkModelTypes.first { it.typeName == "feedforward" }
+        val problems = mutableListOf<String>()
+        onSwing {
+            val dialog = panel.createModelCreationDialog(type) { problems += it }
+            dialog.contentPane.descendants<LayeredNetworkCreationPanel.LayerCreationPanel>().last()
+                .descendants<JTextField>().single().text = "many"
+            dialog.okButton.doClick()
+        }
+        assertEquals(listOf("Input layer needs a whole number of neurons, 1 or more."), problems)
+        assertTrue(panel.network.allModels.isEmpty())
     }
 
     @Test

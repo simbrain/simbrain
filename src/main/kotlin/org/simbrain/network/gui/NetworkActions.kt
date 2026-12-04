@@ -938,14 +938,11 @@ class NetworkActions(val networkPanel: NetworkPanel) {
         }.display()
     }
 
-    /** The subnetworks in [networkModelTypes], and those whose dialogs are built by hand, in alphabetical order. */
+    /** The subnetworks in [networkModelTypes], and the one whose dialog is built by hand, in alphabetical order. */
     val newNetworkActions
         get() = (
-            networkModelTypes.filter { it.isSubnetwork }.map(::modelCreationAction) + listOf(
-                addSubnetAction("Backprop") { BackpropCreationDialog(networkPanel) },
-                addSubnetAction("Convolutional neural network") { CnnCreationDialog(networkPanel) },
-                addSubnetAction("Feed forward network") { FeedForwardCreationDialog(networkPanel) }
-            )
+            networkModelTypes.filter { it.isSubnetwork }.map(::modelCreationAction) +
+                addSubnetAction("Convolutional neural network") { CnnCreationDialog(networkPanel) }
         ).sortedBy { (it.getValue(Action.NAME) as String).lowercase() }
 
     fun applyConnectionAction(strategy: ConnectionStrategy): AbstractAction {

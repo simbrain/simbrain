@@ -14,7 +14,9 @@ import org.simbrain.network.llm.LanguageModel
 import org.simbrain.network.llm.TinyLanguageModel
 import org.simbrain.network.smile.ClassifierNetwork
 import org.simbrain.network.subnetworks.BPTTNetwork
+import org.simbrain.network.subnetworks.BackpropNetwork
 import org.simbrain.network.subnetworks.CompetitiveNetwork
+import org.simbrain.network.subnetworks.FeedForward
 import org.simbrain.network.subnetworks.Hopfield
 import org.simbrain.network.subnetworks.RestrictedBoltzmannMachine
 import org.simbrain.network.subnetworks.SOMNetwork
@@ -63,6 +65,9 @@ val networkModelTypes: List<NetworkModelType> = listOf(
     NetworkModelType(
         "tinylanguagemodel", "tiny language model", "a small trainable language model with an op-level teaching interior"
     ) { TinyLanguageModel.CreationTemplate() },
+    NetworkModelType("backprop", "backprop network", "a backprop network", isSubnetwork = true) {
+        BackpropNetwork.CreationTemplate()
+    },
     NetworkModelType(
         "bptt", "BPTT (backprop through time)", "a BPTT (backprop through time) network", isSubnetwork = true
     ) { BPTTNetwork.BPTTCreator() },
@@ -70,6 +75,9 @@ val networkModelTypes: List<NetworkModelType> = listOf(
         "competitive", "competitive network", "a competitive network", isSubnetwork = true,
         helpUrl = "https://docs.simbrain.net/docs/network/neurongroups/competitive.html"
     ) { CompetitiveNetwork.CompetitiveCreator() },
+    NetworkModelType("feedforward", "feed forward network", "a feed forward network", isSubnetwork = true) {
+        FeedForward.CreationTemplate()
+    },
     NetworkModelType(
         "hopfield", "Hopfield network", "a Hopfield network", isSubnetwork = true,
         helpUrl = "https://docs.simbrain.net/docs/network/subnetworks/hopfield.html"

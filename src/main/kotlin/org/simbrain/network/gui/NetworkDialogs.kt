@@ -7,9 +7,11 @@ import org.simbrain.network.NetworkComponent
 import org.simbrain.network.connections.ConnectionStrategy
 import org.simbrain.network.connections.RandomWeightInitializer
 import org.simbrain.network.core.*
+import org.simbrain.network.gui.dialogs.LayeredNetworkCreationPanel
 import org.simbrain.network.gui.dialogs.PercentExcitatoryPanel
 import org.simbrain.network.gui.dialogs.SynapseAdjustmentPanel
 import org.simbrain.network.gui.dialogs.createTestInputPanel
+import org.simbrain.network.subnetworks.LayeredNetworkTemplate
 import org.simbrain.network.gui.dialogs.text.TextDialog
 import org.simbrain.network.gui.nodes.SynapseGroupNode
 import org.simbrain.network.gui.nodes.TextNode
@@ -59,13 +61,14 @@ fun NetworkPanel.createModelCreationDialog(
     reportProblem: (String) -> Unit = { showMessage(it, MessageKind.ERROR) }
 ): StandardDialog {
     val template = type.newTemplate()
-    val editor = AnnotatedPropertyEditor(listOf(template))
+    val dialog = StandardDialog()
+    val editor = templateEditor(template) { dialog.pack() }
     var model: NetworkModel? = null
-    return StandardDialog(editor).apply {
+    return dialog.apply {
+        contentPane = editor.component
         title = "Create ${type.label}"
         setClosingCheck {
-            editor.commitChanges()
-            model = modelFrom(template, type, reportProblem)
+            model = modelFrom(template, editor, type, reportProblem)
             model != null
         }
         addCommitTask {
@@ -76,9 +79,31 @@ fun NetworkPanel.createModelCreationDialog(
     }
 }
 
-/** The model that [template] describes, or null, with the reason given to [reportProblem], if it can't be made. */
+/**
+ * What a creation dialog shows for a template.
+ *
+ * @param commit sets on the template what was entered in [component]. It throws an [IllegalArgumentException], with
+ * a message for the user, if what was entered can't be used.
+ */
+private class TemplateEditor(val component: JPanel, val commit: () -> Unit)
+
+/**
+ * The editor for [template]: the property editor, except for a template with a setting it can't show.
+ *
+ * @param onResize called when the editor has changed size, for the dialog to fit itself to it
+ */
+private fun templateEditor(template: NetworkModelTemplate, onResize: () -> Unit): TemplateEditor = when (template) {
+    is LayeredNetworkTemplate -> LayeredNetworkCreationPanel(template, onResize).let { TemplateEditor(it, it::commit) }
+    else -> AnnotatedPropertyEditor(listOf(template)).let { editor -> TemplateEditor(editor) { editor.commitChanges() } }
+}
+
+/**
+ * The model that [template] describes once it holds what was entered in [editor], or null, with the reason given to
+ * [reportProblem], if it can't be made.
+ */
 private fun NetworkPanel.modelFrom(
     template: NetworkModelTemplate,
+    editor: TemplateEditor,
     type: NetworkModelType,
     reportProblem: (String) -> Unit
 ): NetworkModel? {
@@ -87,6 +112,7 @@ private fun NetworkPanel.modelFrom(
         return null
     }
     return try {
+        editor.commit()
         // Asking for weights is for a dialog to do, which the template leaves alone
         if (template is LanguageModel.CreationTemplate) {
             template.create("").takeIf { it.obtainWeightsInteractive(network) }

@@ -496,6 +496,13 @@ For headless options, parse `optionString` parameter in `newSim` (see `evolution
 - Control panels should not include a title label or top separator — the panel title is set via `createControlPanel("Title", ...)` and shown in the window frame
 - Use `showResults(title) { section(...) { row(label, value) } }` from `org.simbrain.util` to display analysis results that fit a label and value layout (accuracies, distances, benchmark sweeps), `showMessage(text)` for short prose, and `showText(text, title)` for long free-form text. Do not print results to the console or embed them in the control panel
 
+## Game Dynamics
+
+Simple game elements, such as a goal, a score, or a challenge, can make a simulation more fun, as in the
+competitive simulations. Add one only when it comes naturally from the simulation's own dynamics and teaches
+something about them. Propose it to the user first and build it only once they approve; do not force a game onto a
+simulation that does not suggest one.
+
 ## Interface Design
 
 Base visual and interaction choices on established usability guidance rather than taste, and say which principle

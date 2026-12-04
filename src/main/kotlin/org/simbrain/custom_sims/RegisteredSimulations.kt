@@ -136,18 +136,28 @@ val simulations = dir("Simulations", alphabetical = true ) {
     }
 
     dir("Neuroscience") {
-        item("Spiking neuron") { spikingNeuron }
-        item("Spiking neurons two inputs") { spikingNeuronTwoInputs }
-        item("Spike responders") { spikeResponderSim }
-        item("Spike responders (array)") { spikeResponderSimArray }
-        item("STDP") { stdpSim }
-        item("Spiking network") { spikingNetworkSimulation }
-        item("E/I balance") { excitatoryInhibitoryBalance }
-        item("Izhikevich network (1000 neurons)") { izhikevichNetwork }
-        item("Izhikevich network (array)") { izhikevichNetworkArray }
+        dir("Neurons") {
+            item("Spiking neuron") { spikingNeuron }
+            item("Spiking neurons two inputs") { spikingNeuronTwoInputs }
+        }
+        dir("Synapses") {
+            item("Spike responders") { spikeResponderSim }
+            item("Spike responders (array)") { spikeResponderSimArray }
+            item("STDP") { stdpSim }
+        }
+        dir("Gap junctions") {
+            item("Gap junction basics") { gapJunctionBasics }
+            item("Coupled sheet (retina)") { coupledSheet }
+        }
+        dir("Networks") {
+            item("Spiking network") { spikingNetworkSimulation }
+            item("E/I balance") { excitatoryInhibitoryBalance }
+            item("Izhikevich network (1000 neurons)") { izhikevichNetwork }
+            item("Izhikevich network (array)") { izhikevichNetworkArray }
+            item("Cortical layers", beta = true) { corticalLayers }
+            //item("Cortical areas") { cortexKuramoto }
+        }
         item("Nematode simulation") { nematodeThermotaxis }
-        item("Cortical layers", beta = true) { corticalLayers }
-         //item("Cortical areas") { cortexKuramoto }
     }
 
     dir("Evolution") {

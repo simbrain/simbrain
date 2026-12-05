@@ -11,6 +11,14 @@ import org.simbrain.custom_sims.simulations.braitenberg.braitenbergGame
 import org.simbrain.custom_sims.simulations.braitenberg.braitenbergSim
 import org.simbrain.custom_sims.simulations.braitenberg.pursuer
 import org.simbrain.custom_sims.simulations.cogsci.landmarkCognitiveMap
+import org.simbrain.custom_sims.simulations.feature_demos.couplings.arrayTransforms
+import org.simbrain.custom_sims.simulations.feature_demos.couplings.coupledVehicle
+import org.simbrain.custom_sims.simulations.feature_demos.couplings.populationPlot
+import org.simbrain.custom_sims.simulations.feature_demos.couplings.scalarTransforms
+import org.simbrain.custom_sims.simulations.feature_demos.imageworld.imagePipelines
+import org.simbrain.custom_sims.simulations.feature_demos.network.connectionPatterns
+import org.simbrain.custom_sims.simulations.feature_demos.odorworld.npcBehaviors
+import org.simbrain.custom_sims.simulations.feature_demos.speechsynthesizer.synthesizerDemo
 import org.simbrain.custom_sims.simulations.demos.*
 import org.simbrain.custom_sims.simulations.dynamical_systems.logisticMap
 import org.simbrain.custom_sims.simulations.dynamical_systems.lorenzSystem
@@ -25,7 +33,6 @@ import org.simbrain.custom_sims.simulations.leabra.*
 import org.simbrain.custom_sims.simulations.ml.decisionBoundaries
 import org.simbrain.custom_sims.simulations.ml.modelComparison
 import org.simbrain.custom_sims.simulations.nettalk.nettalkComponentSim
-import org.simbrain.custom_sims.simulations.nettalk.synthesizerDemo
 import org.simbrain.custom_sims.simulations.neuroscience.*
 import org.simbrain.custom_sims.simulations.nlp.contextualWordMeaningSim
 import org.simbrain.custom_sims.simulations.nlp.lfm2LanguageModel
@@ -75,7 +82,6 @@ val simulations = dir("Simulations", alphabetical = true ) {
         item("Braitenberg game") { braitenbergGame }
         item("Two Braitenberg vehicles") { braitenbergSim }
         item("Isopod simulation") { isopodSim }
-        item("NPC basic demo", beta = true) { npcSteeringDemo }
     }
 
     dir("Reservoir networks") {
@@ -124,7 +130,6 @@ val simulations = dir("Simulations", alphabetical = true ) {
     dir("Language") {
         item("Basic word embeddings") { nlpSimBasic }
         item("Contextual embeddings (BERT)", beta = true) { contextualWordMeaningSim }
-        item("Synthesizer demo") { synthesizerDemo }
         item("NETtalk") { nettalkComponentSim }
         item("Triangle model of reading", beta = true) { triangleReadingSim }
         item("Next-word prediction (SRN)") { srnElmanSentences }
@@ -184,8 +189,25 @@ val simulations = dir("Simulations", alphabetical = true ) {
         item("SOM network (smell)") { somNetSmells }
     }
 
-    dir("Developer") {
-        item("Connector layout cases", beta = true) { connectorLayoutCases }
+    dir("Feature demos") {
+        dir("Couplings") {
+            item("1. Scalar transforms") { scalarTransforms }
+            item("2. Array transforms") { arrayTransforms }
+            item("3. Plotting a population") { populationPlot }
+            item("4. Vehicle wired by couplings") { coupledVehicle }
+        }
+        dir("Image World") {
+            item("Image pipelines") { imagePipelines }
+        }
+        dir("Network") {
+            item("Connection patterns") { connectionPatterns }
+        }
+        dir("Odor World") {
+            item("NPC behaviors") { npcBehaviors }
+        }
+        dir("Speech synthesizer") {
+            item("Synthesizer demo") { synthesizerDemo }
+        }
     }
 
     dir("Dynamical systems") {
@@ -235,7 +257,6 @@ val simulations = dir("Simulations", alphabetical = true ) {
         item("Simple drawings (10 x 10)") { simpleImageWorld }
         //item("Photo album (100 x 100)") { photoAlbumExample }
         //item("3D view example") { view3dDemo }
-        item("3D navigation and image world") { view3dNavigationPipelineDemo }
         item("3D object recognition") { objectRecognition3D }
         item("3D navigation and lateral inhibition") { view3dNavigationLateralInhibitionDemo }
         item("Attention as gain", beta = true) { attentionAsGain }

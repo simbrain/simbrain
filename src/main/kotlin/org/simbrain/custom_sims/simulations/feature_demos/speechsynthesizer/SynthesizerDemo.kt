@@ -1,4 +1,4 @@
-package org.simbrain.custom_sims.simulations.nettalk
+package org.simbrain.custom_sims.simulations.feature_demos.speechsynthesizer
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

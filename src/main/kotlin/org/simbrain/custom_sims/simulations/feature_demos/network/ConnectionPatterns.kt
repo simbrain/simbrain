@@ -1,9 +1,10 @@
 /**
- * A network of common arrangements of layers and connectors, laid out as a grid of labeled cases, for checking by
- * eye how arrows are routed and where weight matrix images, kernels and label boxes are placed. Nothing is trained
- * or updated; the cases are there to be looked at, dragged about, zoomed and edited.
+ * A network of common arrangements of layers and connectors, laid out as a grid of labeled cases: a tour of the
+ * usual connection patterns for users, and a way to check by eye how arrows are routed and where weight matrix
+ * images, kernels and label boxes are placed. Nothing is trained or updated; the cases are there to be looked at,
+ * dragged about, zoomed and edited.
  */
-package org.simbrain.custom_sims.simulations.demos
+package org.simbrain.custom_sims.simulations.feature_demos.network
 
 import org.simbrain.custom_sims.SIM_WINDOW_GAP
 import org.simbrain.custom_sims.addNetworkComponent
@@ -25,11 +26,11 @@ import org.simbrain.network.core.WeightMatrix
 import org.simbrain.util.place
 import org.simbrain.util.point
 
-val connectorLayoutCases = newSim("connector_layout_cases") {
+val connectionPatterns = newSim("connector_layout_cases") {
 
     workspace.clearWorkspace()
-    val networkComponent = addNetworkComponent("Connector layout cases")
-    networkComponent.network.addConnectorLayoutCases()
+    val networkComponent = addNetworkComponent("Connection patterns")
+    networkComponent.network.addConnectionPatterns()
 
     withGui {
         place(networkComponent, SIM_WINDOW_GAP, SIM_WINDOW_GAP, 1200, 820)
@@ -37,50 +38,55 @@ val connectorLayoutCases = newSim("connector_layout_cases") {
 
     addSidebarInfo(
         """
-            # Connector layout cases
+            # Connection patterns
 
-            Common arrangements of layers and the connectors between them, for checking how arrows are routed and
-            where weight matrix images, kernels and label boxes end up. Nothing here is trained or run.
+            The common ways layers are wired together in a neural network, side by side. Each case has a title.
+            Nothing here is trained or run. The cases are there to look at, drag around, zoom, and edit.
 
             # The cases
 
-            - **Feed-forward**: three layers of different sizes in a stack.
-            - **Reciprocal pair**: two layers connected in both directions: layers of the same size, a wide layer
-            and a narrow one, a wide layer below a tall one, and a tall layer beside a wide one. In the staggered
-            pairs one layer is up and to the side of the other. Their two arrows should never cross: they run side
-            by side while one layer is still mostly above the other, and go round opposite corners once the layers
-            are on a diagonal.
-            - **Tall layer into a wide one**: a chain through layers that differ in both width and height.
-            - **Layers close together**: layers stacked and side by side with too little room between them for an
-            image, alone and as reciprocal pairs. The arrows should bow out to where there is room.
-            - **Skip connection**: a stack with a connection from the bottom layer straight to the top one, and a
-            deeper stack with two skips that overlap.
-            - **Fan-in** and **fan-out**: several layers feeding one, and one feeding several.
-            - **Crossing**: two connections whose arrows cross.
-            - **Loops**: a layer connected to itself, with a context layer beside it.
-            - **Side by side** and **staggered**: chains that run left to right and diagonally.
-            - **Mixed connectors**: a convolution, a flatten connector, a weight matrix and a synapse group together.
+            - **Feed-forward**: layers in a stack, each feeding the next.
+            - **Reciprocal pair**: two layers connected in both directions, as in many models of cortex.
+            - **Skip connection**: a connection that jumps over a layer, as in residual networks. **Overlapping
+            skips** has two.
+            - **Fan-in** and **fan-out**: several layers feeding one, and one layer feeding several.
+            - **Loops**: a layer connected to itself, plus a context layer beside it, as in simple recurrent
+            networks.
+            - **Mixed connectors**: the different kinds of connector together: a convolution, a flatten
+            connector, a weight matrix, and a synapse group.
+
+            The other cases show the same patterns in awkward positions: layers of very different shapes, layers
+            close together, arrows that cross, and layers side by side or on a diagonal.
 
             # What to try
 
             - Drag a layer and watch its arrows and the images on them follow.
+            - Double-click a connector to edit it, or select it and delete it, then undo.
+            - Zoom out and back in.
+
+            ## Layout checks
+
+            The cases also serve to check how Simbrain draws connectors. When something looks wrong, these are
+            the things to try:
+
             - Drag a layer across another connection's image. The image should slide along its arrow to get out of
             the way and go back when the layer has gone.
             - Zoom out until the label boxes start to rescale, then back in.
             - In the symmetric cases, compare the two sides: the arrows should mirror each other and the images
             should be the same size.
-            - Select a connector and delete it, then undo.
-            - In the close together cases, drag the two layers apart until the arrow goes straight between them
-            again, and back together until it bows out. It should not flick between the two on the way.
-            - Drag one layer of a reciprocal pair in a circle around the other. The two arrows should stay clear
-            of each other all the way round.
+            - In the close together cases, the arrows should bow out to where there is room. Drag the two layers
+            apart until the arrow goes straight between them again, and back together until it bows out. It
+            should not flick between the two on the way.
+            - Drag one layer of a reciprocal pair in a circle around the other. The two arrows should never cross:
+            they run side by side while one layer is mostly above the other, and go round opposite corners once
+            the layers are on a diagonal.
             - Zoom out, add a layer, and check that its label box is as large as the others.
         """.trimIndent()
     )
 }
 
 /** Add every case to this network, each in its own cell of a grid, under a title. */
-suspend fun Network.addConnectorLayoutCases() {
+suspend fun Network.addConnectionPatterns() {
     val cases: List<Pair<String, suspend LayoutCase.() -> Unit>> = listOf(
         "Feed-forward" to {
             chain(array(0.0, 0.0, 8), array(0.0, -270.0, 5), array(0.0, -540.0, 3))

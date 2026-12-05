@@ -1,8 +1,8 @@
 /**
- * The connector layout cases simulation builds, and across all of its cases no weight matrix image is drawn over a
+ * The connection patterns simulation builds, and across all of its cases no weight matrix image is drawn over a
  * layer or over another image.
  */
-package org.simbrain.custom_sims.simulations.demos
+package org.simbrain.custom_sims.simulations.feature_demos.network
 
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -18,18 +18,18 @@ import org.simbrain.util.onEdt
 import java.awt.Dimension
 import javax.swing.JDialog
 
-class ConnectorLayoutCasesTest {
+class ConnectionPatternsTest {
 
     @Test
     fun `the simulation builds without a desktop`() {
-        runBlocking { connectorLayoutCases.run() }
+        runBlocking { connectionPatterns.run() }
     }
 
     @Test
     fun `no weight matrix image in any case is drawn over a layer or over another image`() {
         val network = Network()
         val panel = NetworkPanel(NetworkComponent("test", network))
-        runBlocking { network.addConnectorLayoutCases() }
+        runBlocking { network.addConnectionPatterns() }
         onEdt {
             panel.preferredSize = Dimension(1200, 820)
             JDialog().apply { contentPane = panel; pack() }

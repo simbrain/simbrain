@@ -1,4 +1,4 @@
-package org.simbrain.custom_sims.simulations.demos
+package org.simbrain.custom_sims.simulations.feature_demos.imageworld
 
 import org.simbrain.custom_sims.*
 import org.simbrain.util.SmellSource
@@ -15,7 +15,7 @@ import org.simbrain.world.odorworld.sensors.View3DSensor
 /**
  * A demo to illustrate how to link 3d sensors to an image world for image processing.
  */
-val view3dNavigationPipelineDemo = newSim {
+val imagePipelines = newSim {
 
     workspace.clearWorkspace()
 

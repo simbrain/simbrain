@@ -1,4 +1,4 @@
-package org.simbrain.custom_sims.simulations.demos
+package org.simbrain.custom_sims.simulations.feature_demos.odorworld
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -18,7 +18,7 @@ import java.awt.Graphics
 import java.io.File
 import javax.swing.JPanel
 
-val npcSteeringDemo = newSim {
+val npcBehaviors = newSim {
 
     workspace.clearWorkspace()
 
@@ -90,7 +90,7 @@ val npcSteeringDemo = newSim {
 
     addSidebarInfo(
         """
-        # NPC Steering Demo
+        # NPC behaviors
 
         A Mouse pursues two Swiss cheeses while they evade it. A Fish wanders
         independently. A Pansy and a Tulip sit still as obstacles.

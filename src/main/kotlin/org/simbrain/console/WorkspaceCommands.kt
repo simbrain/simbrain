@@ -259,7 +259,8 @@ val workspaceCommands: CommandRegistry = commands {
         description = "Set properties. Selectable types are set by name, and their settings use dots. A number can be " +
                 "an expression, worked out for each object: use + - * / ^, rand(), rand(a,b), randn(mean,sd), abs, " +
                 "sqrt, exp, log, min, max, round, the object's own properties, i for its position from 0, and n for " +
-                "how many there are. Leave out spaces, or put the expression in quotes.",
+                "how many there are. Leave out spaces, or put the expression in quotes. Objects that lack a " +
+                "property are skipped, so net1/* sets it on just those that have it.",
         takesWhere = true,
         completer = { prior, partial ->
             when {
@@ -271,27 +272,43 @@ val workspaceCommands: CommandRegistry = commands {
     ) { args ->
         val parsed = Arguments.parse(args)
         if (parsed.words.size != 1 || parsed.options.isEmpty()) fail("Usage: set <path> key=value ...")
-        val nodes = targets(parsed.words.single())
-        // A property that some of the objects lack, or a value that can't be used, is reported before anything is
-        // changed. A setting reached through a dot is checked as it is set, since another option on the line may
-        // replace what it belongs to, as rule=Sigmoidal does for rule.slope.
-        val checkedFirst = parsed.options.filterKeys { "." !in it }.ifEmpty { parsed.options }
+        val found = targets(parsed.words.single())
+        // Each property is set on the objects that have it and skipped on the rest, so that a pattern like net1/*
+        // can be used without first narrowing it to one type. A property that none of the objects have, or a value
+        // that can't be used, is reported before anything is changed. A setting reached through a dot is checked
+        // as it is set, since another option on the line may replace what it belongs to, as rule=Sigmoidal does
+        // for rule.slope.
+        val keysFound = found.map { node -> settableKeys(editableObject(node), parsed.options.keys) }
+        parsed.options.forEach { (key, value) ->
+            if (keysFound.none { key in it }) checkAssignable(editableObject(found.first()), key, value)
+        }
+        val nodes = found.filterIndexed { i, _ -> keysFound[i].isNotEmpty() }
         nodes.oneOfEachType().forEach { node ->
             val context = expressionContext(node, 0, nodes.size)
+            val keys = settableKeys(editableObject(node), parsed.options.keys)
+            val checkedFirst = parsed.options.filterKeys { it in keys && "." !in it }.ifEmpty { parsed.options.filterKeys { it in keys } }
             checkedFirst.forEach { (key, value) -> checkAssignable(editableObject(node), key, value, context) }
         }
         var index = 0
         val histories = undoHistoriesOf(nodes)
         val changes = linkedMapOf<String, MutableList<PropertyChange>>()
+        val setSomewhere = mutableSetOf<String>()
         var notKept = emptyList<String>()
         holding(histories.values.toList()) {
             try {
                 forEachWithProgress(nodes, "Setting") { node ->
                     val context = expressionContext(node, index++, nodes.size)
                     val made = changes.getOrPut(node.path.firstOrNull().orEmpty()) { mutableListOf() }
+                    val obj = editableObject(node)
                     parsed.options.forEach { (key, value) ->
-                        made += assign(editableObject(node), key, value, context, ::dependentState)
+                        if (findProperty(obj, key) != null) {
+                            made += assign(obj, key, value, context, ::dependentState)
+                            setSomewhere += key
+                        }
                     }
+                }
+                parsed.options.filterKeys { it !in setSomewhere }.entries.firstOrNull()?.let { (key, value) ->
+                    checkAssignable(editableObject(nodes.first()), key, value)
                 }
             } finally {
                 markChanged(nodes)
@@ -301,6 +318,8 @@ val workspaceCommands: CommandRegistry = commands {
         }
         listOfNotNull(
             "Set ${nodes.size} objects.".takeIf { nodes.size > 1 },
+            "Skipped ${found.size - nodes.size} without ${parsed.options.keys.joinToString(" or ")}."
+                .takeIf { found.size > nodes.size },
             "This is too much to keep for undo in ${notKept.joinToString(", ")}, so it can't be undone there."
                 .takeIf { notKept.isNotEmpty() }
         ).joinToString("\n")
@@ -1344,14 +1363,27 @@ private fun CommandShell.addComponent(type: String, arguments: Arguments): Strin
 
 private suspend fun CommandShell.connect(arguments: Arguments): String {
     if (arguments.words.size !in 2..3) fail("Usage: connect <source> <target> [strategy] [key=value ...]")
-    val sources = targets(arguments.words[0])
-    val destinations = targets(arguments.words[1])
+    // Whatever can't be connected is skipped, so that a pattern like net1/* can be used. Neurons are connected if
+    // both sides have some, and neuron arrays otherwise.
+    val foundSources = targets(arguments.words[0])
+    val foundDestinations = targets(arguments.words[1])
+    val sources = foundSources.filter(::isNeuronLike)
+    val destinations = foundDestinations.filter(::isNeuronLike)
+    if (sources.isEmpty() || destinations.isEmpty()) {
+        val sourceArrays = foundSources.filter { it.value is ArrayLayer }
+        val destinationArrays = foundDestinations.filter { it.value is ArrayLayer }
+        val emptyPath = when {
+            sourceArrays.isEmpty() -> arguments.words[0]
+            destinationArrays.isEmpty() -> arguments.words[1]
+            else -> null
+        }
+        if (emptyPath != null) fail("Nothing to connect in $emptyPath. Use neurons, collections, or neuron arrays.")
+        val network = networkOf(sourceArrays.first()) ?: fail("${sourceArrays.first().name} is not in a network.")
+        if (networkOf(destinationArrays.first()) !== network) fail("Source and target must be in the same network.")
+        return connectLayers(network, sourceArrays.map { it.value as Layer }, destinationArrays.map { it.value as Layer }, arguments)
+    }
     val network = networkOf(sources.first()) ?: fail("${sources.first().name} is not in a network.")
     if (networkOf(destinations.first()) !== network) fail("Source and target must be in the same network.")
-
-    if (sources.all { it.value is ArrayLayer } && destinations.all { it.value is ArrayLayer }) {
-        return connectLayers(network, sources.map { it.value as Layer }, destinations.map { it.value as Layer }, arguments)
-    }
     val strategy = arguments.words.getOrNull(2)
         ?.let { chooseOption(typeOptions<ConnectionStrategy>(connectionTypes), it, "strategy").kotlin.callNoArgConstructor() }
         ?: AllToAll()
@@ -1386,12 +1418,27 @@ private fun configureSynapse(synapse: Synapse, options: List<Map.Entry<String, S
     options.forEach { (key, value) -> assign(synapse, key, value, context) }
 }
 
+private fun isNeuronLike(node: Node) = node.value is Neuron || node.value is NeuronCollection
+
+/** The neurons in [nodes], each once, since a pattern can match both a collection and the neurons in it. */
 private fun neuronsIn(nodes: List<Node>): List<Neuron> = nodes.flatMap { node ->
     when (val value = node.value) {
         is Neuron -> listOf(value)
         is NeuronCollection -> value.neuronList
-        else -> fail("${node.name} is not a neuron or collection.")
+        else -> emptyList()
     }
+}.distinct()
+
+/**
+ * The [keys] that can be set on [obj]. A key reached through a dot whose owner is also set on the line, as
+ * updateRule.slope is by updateRule=Sigmoidal, counts if the owner can be set, since what it reaches is not there yet.
+ */
+private fun settableKeys(obj: Any, keys: Collection<String>): Set<String> {
+    val replaced = keys.filter { "." !in it }.mapNotNull { findProperty(obj, it)?.name }.toSet()
+    return keys.filter { key ->
+        val owner = findProperty(obj, key.substringBefore("."))
+        if ("." in key && owner?.name in replaced) owner != null else findProperty(obj, key) != null
+    }.toSet()
 }
 
 private fun attributeContainer(node: Node): AttributeContainer =

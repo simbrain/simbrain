@@ -243,16 +243,17 @@ class CommandUndoTest {
         val (shell, network) = canvas.shell to canvas.network
         shell.run("add neurons 2 in=net1")
         val (first, second) = network.getModels<Neuron>().toList()
-        shell.run("set net1/Neuron_2 updateRule=Sigmoidal")
+        shell.run("set net1/Neuron_1 updateRule=Sigmoidal")
 
-        // Only a linear rule has a clipping type, so this stops at the second neuron, after setting its activation
-        val output = shell.run("set net1/Neuron_* activation=0.5 updateRule.clippingType=PiecewiseLinear")
-        assertEquals("Neuron has no property updateRule.clippingType. Use show to see its properties.", output)
+        // Only a linear rule has a clipping type, so the first neuron skips it and the second stops at the bad value,
+        // after its activation is set
+        val output = shell.run("set net1/Neuron_* activation=0.5 updateRule.clippingType=Bogus")
+        assertTrue(output.contains("Bogus"), output)
         assertEquals(listOf(0.5, 0.5), listOf(first.activation, second.activation))
 
         assertEquals("Undid: Set activation, updateRule.clippingType", shell.run("undo"))
         assertEquals(listOf(0.0, 0.0), listOf(first.activation, second.activation))
-        assertTrue(second.updateRule is SigmoidalRule)
+        assertTrue(first.updateRule is SigmoidalRule)
     }
 
     @Test

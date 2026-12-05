@@ -1447,15 +1447,28 @@ class CommandShellTest {
     }
 
     @Test
-    fun `set changes nothing when a value is bad or some objects lack the property`() {
+    fun `set changes nothing when a value is bad or no object has the property`() {
         val shell = shellWithNetwork()
         assertEquals("bias needs a number: oops", shell.run("set net1/Neuron_* activation=0.2 bias=oops"))
         assertEquals("Neuron_1: 0.75\nNeuron_2: 0", shell.run("get net1/Neuron_* activation"))
-        assertEquals(
-            "Synapse has no property activation. Use show to see its properties.",
-            shell.run("set net1/* activation=0.2")
-        )
+        assertTrue(shell.run("set net1/* activation=0.2 nope=1").endsWith("has no property nope. Use show to see its properties."))
         assertEquals("Neuron_1: 0.75\nNeuron_2: 0", shell.run("get net1/Neuron_* activation"))
+    }
+
+    @Test
+    fun `set skips the objects that lack a property`() {
+        val shell = shellWithNetwork()
+        assertEquals("Set 2 objects.\nSkipped 1 without activation.", shell.run("set net1/* activation=0.2"))
+        assertEquals("Neuron_1: 0.2\nNeuron_2: 0.2", shell.run("get net1/Neuron_* activation"))
+        shell.run("set net1/* activation=0.5 strength=0.3")
+        assertEquals("Neuron_1: 0.5\nNeuron_2: 0.5", shell.run("get net1/Neuron_* activation"))
+        assertEquals("0.3", shell.run("get net1/Synapse_1 strength"))
+    }
+
+    @Test
+    fun `connect skips what is not a neuron`() {
+        val shell = shellWithNetwork()
+        assertEquals("Added 3 synapse(s).", shell.run("connect net1/* net1/* AllToAll allowSelfConnection=true"))
     }
 
     @Test

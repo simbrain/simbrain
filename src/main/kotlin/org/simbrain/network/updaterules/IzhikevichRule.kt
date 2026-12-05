@@ -168,6 +168,8 @@ class IzhikevichRule : SpikingNeuronUpdateRule<IzhikevichScalarData, IzhikevichM
         this.backgroundCurrent = iBg
     }
 
+    override val activationIsVoltage get() = true
+
     override val name: String
         get() = "Izhikevich"
 

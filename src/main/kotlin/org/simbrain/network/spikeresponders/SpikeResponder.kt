@@ -5,6 +5,7 @@ import org.simbrain.network.core.Network
 import org.simbrain.network.core.WeightMatrix
 import org.simbrain.network.core.Synapse
 import org.simbrain.network.spikeresponders.*
+import org.simbrain.network.updaterules.NeuronUpdateRule
 import org.simbrain.network.util.EmptyMatrixData
 import org.simbrain.network.util.EmptyScalarData
 import org.simbrain.network.util.MatrixDataHolder
@@ -139,3 +140,11 @@ var responderList: List<Class<out CopyableObject?>> = listOf<Class<out CopyableO
     NonResponder::class.java, JumpAndDecay::class.java,
     RiseAndDecay::class.java, StepResponder::class.java, ShortTermPlasticity::class.java
 )
+
+/**
+ * The spike responder a new synapse or weight matrix gets from a source using [rule]: [JumpAndDecay] when the source's
+ * activation is a voltage, so the synapse passes on spikes instead of the voltage itself, and [NonResponder]
+ * otherwise.
+ */
+fun defaultSpikeResponder(rule: NeuronUpdateRule<*, *>): SpikeResponder =
+    if (rule.activationIsVoltage) JumpAndDecay() else NonResponder()

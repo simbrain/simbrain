@@ -264,6 +264,8 @@ class MorrisLecarRule : SpikingNeuronUpdateRule<MorrisLecarData, SpikingMatrixDa
         return cpy
     }
 
+    override val activationIsVoltage get() = true
+
     override val name: String
         get() = "Morris-Lecar"
 

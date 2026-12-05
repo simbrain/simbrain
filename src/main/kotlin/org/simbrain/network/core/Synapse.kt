@@ -8,6 +8,7 @@ import org.simbrain.network.learningrules.StaticSynapseRule
 import org.simbrain.network.learningrules.SynapseUpdateRule
 import org.simbrain.network.spikeresponders.NonResponder
 import org.simbrain.network.spikeresponders.SpikeResponder
+import org.simbrain.network.spikeresponders.defaultSpikeResponder
 import org.simbrain.network.util.ScalarDataHolder
 import org.simbrain.util.SimbrainConstants.Polarity
 import org.simbrain.util.UserParameter
@@ -260,6 +261,9 @@ class Synapse : NetworkModel, EditableObject, AttributeContainer {
         if (!this.overlapsExistingSynapse()) {
             source.addToFanOut(this)
             target.addToFanIn(this)
+        }
+        if (source.updateRule.activationIsVoltage) {
+            spikeResponder = defaultSpikeResponder(source.updateRule)
         }
     }
 

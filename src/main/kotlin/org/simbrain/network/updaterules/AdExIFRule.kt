@@ -365,6 +365,8 @@ open class AdExIFRule : SpikingNeuronUpdateRule<AdexData, AdexMatrixData>(), Noi
         return cpy
     }
 
+    override val activationIsVoltage get() = true
+
     override val name: String
         get() = "AdEx integrate and fire"
 

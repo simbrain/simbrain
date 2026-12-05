@@ -157,6 +157,8 @@ class FitzhughNagumo : SpikingNeuronUpdateRule<FitzHughData, FitzHughMatrixData>
         this.iBg = iBg
     }
 
+    override val activationIsVoltage get() = true
+
     override val name: String
         get() = "FitzhughNagumo"
 }

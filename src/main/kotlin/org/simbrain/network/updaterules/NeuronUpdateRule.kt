@@ -186,6 +186,15 @@ abstract class NeuronUpdateRule<out DS : ScalarDataHolder, out DM : MatrixDataHo
     open val isSpikingRule: Boolean
         get() = false
 
+    /**
+     * Whether activation is a membrane voltage, as in integrate-and-fire or Hodgkin-Huxley. A synapse from such a
+     * neuron needs a spike responder, since passing the voltage itself on as input swamps the target, so new
+     * synapses get one (see [defaultSpikeResponder]). Rules whose activation is a 0/1 spike or a rate leave this
+     * false, even if they spike.
+     */
+    open val activationIsVoltage: Boolean
+        get() = false
+
     open fun getGraphicalValue(n: Neuron): Double {
         return n.activation
     }

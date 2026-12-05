@@ -16,6 +16,7 @@ import org.simbrain.network.updaterules.interfaces.NoisyUpdateRule
 import org.simbrain.network.util.SpikingMatrixData
 import org.simbrain.network.util.SpikingScalarData
 import org.simbrain.util.UserParameter
+import org.simbrain.util.math.SimbrainMath.clip
 import org.simbrain.util.stats.ProbabilityDistribution
 import org.simbrain.util.stats.distributions.UniformRealDistribution
 import kotlin.math.abs
@@ -105,7 +106,8 @@ class HodgkinHuxleyRule : SpikingNeuronUpdateRule<HodgkinHuxleyData, SpikingMatr
         val totalConductance = sodiumConductance + potassiumConductance + LEAK_CONDUCTANCE
         val targetV = (sodiumConductance * sodiumReversal + potassiumConductance * potassiumReversal +
             LEAK_CONDUCTANCE * LEAK_REVERSAL + current) / totalConductance
-        val newV = targetV + (v - targetV) * exp(-timeStep * totalConductance / capacitance)
+        // Clipped, as in FitzhughNagumo, so a huge input cannot push the gating rates' exponentials to infinity
+        val newV = clip(targetV + (v - targetV) * exp(-timeStep * totalConductance / capacitance), -1000.0, 1000.0)
         data.m = relax(data.m, rates.am, rates.bm)
         data.h = relax(data.h, rates.ah, rates.bh)
         data.n = relax(data.n, rates.an, rates.bn)
@@ -136,6 +138,8 @@ class HodgkinHuxleyRule : SpikingNeuronUpdateRule<HodgkinHuxleyData, SpikingMatr
         it.addNoise = addNoise
         it.noiseGenerator = noiseGenerator.copy()
     }
+
+    override val activationIsVoltage get() = true
 
     override val name: String
         get() = "Hodgkin-Huxley"

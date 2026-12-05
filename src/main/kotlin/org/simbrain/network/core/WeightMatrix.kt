@@ -7,6 +7,7 @@ import org.simbrain.network.learningrules.StaticSynapseRule
 import org.simbrain.network.learningrules.SynapseUpdateRule
 import org.simbrain.network.spikeresponders.NonResponder
 import org.simbrain.network.spikeresponders.SpikeResponder
+import org.simbrain.network.spikeresponders.defaultSpikeResponder
 import org.simbrain.network.util.EmptyMatrixData
 import org.simbrain.network.util.MatrixDataHolder
 import org.simbrain.util.*
@@ -217,6 +218,9 @@ class WeightMatrix(source: Layer, target: Layer) : Connector(source, target) {
 
         diagonalize()
         updateMasks()
+        if (source.updateRule.activationIsVoltage) {
+            spikeResponder = defaultSpikeResponder(source.updateRule)
+        }
     }
 
     @get:Producible

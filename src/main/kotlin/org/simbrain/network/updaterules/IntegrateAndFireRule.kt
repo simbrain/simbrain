@@ -190,6 +190,8 @@ open class IntegrateAndFireRule : SpikingNeuronUpdateRule<SpikingScalarData, Spi
         """.trimIndent()
     }
 
+    override val activationIsVoltage get() = true
+
     override val name = "Integrate and fire"
 
     // Equal chance of spiking or not spiking, taking on any value between

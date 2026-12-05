@@ -1,4 +1,4 @@
-package org.simbrain.custom_sims.simulations
+package org.simbrain.custom_sims.simulations.dynamical_systems
 
 import org.simbrain.custom_sims.*
 import org.simbrain.network.NetworkComponent

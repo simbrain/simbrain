@@ -1,4 +1,4 @@
-package org.simbrain.custom_sims.simulations
+package org.simbrain.custom_sims.simulations.feature_demos.network
 
 import org.simbrain.custom_sims.*
 import org.simbrain.network.core.addNeuron

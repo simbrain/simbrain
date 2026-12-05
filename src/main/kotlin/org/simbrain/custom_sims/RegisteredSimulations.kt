@@ -16,13 +16,18 @@ import org.simbrain.custom_sims.simulations.feature_demos.couplings.coupledVehic
 import org.simbrain.custom_sims.simulations.feature_demos.couplings.populationPlot
 import org.simbrain.custom_sims.simulations.feature_demos.couplings.scalarTransforms
 import org.simbrain.custom_sims.simulations.feature_demos.imageworld.imagePipelines
+import org.simbrain.custom_sims.simulations.feature_demos.imageworld.imagesInAndOut
 import org.simbrain.custom_sims.simulations.feature_demos.network.connectionPatterns
+import org.simbrain.custom_sims.simulations.feature_demos.network.spikeResponderSim
+import org.simbrain.custom_sims.simulations.feature_demos.network.spikeResponderSimArray
 import org.simbrain.custom_sims.simulations.feature_demos.odorworld.npcBehaviors
 import org.simbrain.custom_sims.simulations.feature_demos.speechsynthesizer.synthesizerDemo
 import org.simbrain.custom_sims.simulations.demos.*
 import org.simbrain.custom_sims.simulations.dynamical_systems.logisticMap
 import org.simbrain.custom_sims.simulations.dynamical_systems.lorenzSystem
 import org.simbrain.custom_sims.simulations.dynamical_systems.lorenzSystemSimbrain
+import org.simbrain.custom_sims.simulations.dynamical_systems.recurrentNetArrayBased
+import org.simbrain.custom_sims.simulations.dynamical_systems.recurrentProjection
 import org.simbrain.custom_sims.simulations.dynamical_systems.twoNeuronDynamics
 import org.simbrain.custom_sims.simulations.edge_of_chaos.edgeOfChaos
 import org.simbrain.custom_sims.simulations.edge_of_chaos.edgeOfChaosBitStream
@@ -147,8 +152,6 @@ val simulations = dir("Simulations", alphabetical = true ) {
             item("Hodgkin-Huxley neuron") { hodgkinHuxleyNeuron }
         }
         dir("Synapses") {
-            item("Spike responders") { spikeResponderSim }
-            item("Spike responders (array)") { spikeResponderSimArray }
             item("STDP") { stdpSim }
         }
         dir("Gap junctions") {
@@ -191,16 +194,19 @@ val simulations = dir("Simulations", alphabetical = true ) {
 
     dir("Feature demos") {
         dir("Couplings") {
-            item("1. Scalar transforms") { scalarTransforms }
-            item("2. Array transforms") { arrayTransforms }
-            item("3. Plotting a population") { populationPlot }
-            item("4. Vehicle wired by couplings") { coupledVehicle }
+            item("Scalar transforms") { scalarTransforms }
+            item("Array transforms") { arrayTransforms }
+            item("Plotting a population") { populationPlot }
+            item("Vehicle wired by couplings") { coupledVehicle }
         }
         dir("Image World") {
             item("Image pipelines") { imagePipelines }
+            item("Images in and out") { imagesInAndOut }
         }
         dir("Network") {
             item("Connection patterns") { connectionPatterns }
+            item("Spike responders") { spikeResponderSim }
+            item("Spike responders (array)") { spikeResponderSimArray }
         }
         dir("Odor World") {
             item("NPC behaviors") { npcBehaviors }
@@ -215,6 +221,8 @@ val simulations = dir("Simulations", alphabetical = true ) {
         item("Two-neuron dynamics") { twoNeuronDynamics }
         item("Lorenz attractor") { lorenzSystem }
         item("Lorenz attractor (pure Simbrain)") { lorenzSystemSimbrain }
+        item("Recurrent net") { recurrentProjection }
+        item("Recurrent net (array)") { recurrentNetArrayBased }
     }
 
     dir("Leabra") {
@@ -242,10 +250,6 @@ val simulations = dir("Simulations", alphabetical = true ) {
         item("Model comparison") { modelComparison }
     }
 
-    dir("Recurrent networks") {
-        item("Recurrent net") { recurrentProjection }
-        item("Recurrent net (array)") { recurrentNetArrayBased }
-    }
 
     dir("Reinforcement learning") {
         item("Actor critic") { actorCritic }

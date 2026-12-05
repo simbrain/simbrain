@@ -1,20 +1,21 @@
+/**
+ * Image World pipelines demo: an agent's 3D view streams into an Image World, which runs four pipelines (edges,
+ * vertical and horizontal Gabor filters, threshold) on the same image. Each pipeline feeds its own neuron array, so the
+ * four outputs can be compared side by side while the Image World window shows whichever pipeline is selected.
+ */
 package org.simbrain.custom_sims.simulations.feature_demos.imageworld
 
 import org.simbrain.custom_sims.*
+import org.simbrain.network.core.NeuronArray
 import org.simbrain.util.SmellSource
 import org.simbrain.util.piccolo.TileMap
 import org.simbrain.util.place
 import org.simbrain.util.point
-import org.simbrain.world.imageworld.filters.EdgeDetectionFilter
-import org.simbrain.world.imageworld.filters.GrayscaleOperation
-import org.simbrain.world.imageworld.filters.ResizeOperation
+import org.simbrain.world.imageworld.filters.*
 import org.simbrain.world.odorworld.behaviors.Wander
 import org.simbrain.world.odorworld.entities.EntityType
 import org.simbrain.world.odorworld.sensors.View3DSensor
 
-/**
- * A demo to illustrate how to link 3d sensors to an image world for image processing.
- */
 val imagePipelines = newSim {
 
     workspace.clearWorkspace()
@@ -60,7 +61,7 @@ val imagePipelines = newSim {
     agent.addSensor(view3dSensor)
     agent.addDefaultEffectors()
 
-    // Add landmarks to create visually distinct viewpoints while navigating.
+    // Landmarks give visually distinct viewpoints while navigating
     listOf(
         Triple(120, 120, EntityType.Swiss),
         Triple(430, 120, EntityType.Fish),
@@ -75,14 +76,16 @@ val imagePipelines = newSim {
         }
     }
 
-    // Selecting the agent affords that it is the one whose pov we are taking
+    // Selecting the agent affords that it is the one whose point of view we are taking
     agent.select()
 
     val imageWorldComponent = addImageWorld("Pipeline view")
     val imageWorld = imageWorldComponent.world.apply {
         resetImageAlbum(100, 100)
-        imagePipelineCollection.addPipeline("3D edge 100x100") {
-            addOperation(ResizeOperation(100, 100))
+        // Keep only Unfiltered, which cannot be removed, so the dropdown lists just this demo's pipelines
+        imagePipelineCollection.pipelines.drop(1).forEach { imagePipelineCollection.removePipeline(it) }
+        imagePipelineCollection.addPipeline(EDGES) {
+            addOperation(ResizeOperation(SIZE, SIZE))
             addOperation(GrayscaleOperation())
             addOperation(EdgeDetectionFilter().apply {
                 method = EdgeDetectionFilter.EdgeDetectionMethod.PREWITT
@@ -90,48 +93,112 @@ val imagePipelines = newSim {
                 gaussianSigma = 1.0
             })
         }
-        setCurrentPipeline("3D edge 100x100")
+        imagePipelineCollection.addPipeline(VERTICAL) {
+            addOperation(ResizeOperation(SIZE, SIZE))
+            addOperation(gabor(0.0))
+        }
+        imagePipelineCollection.addPipeline(HORIZONTAL) {
+            addOperation(ResizeOperation(SIZE, SIZE))
+            addOperation(gabor(90.0))
+        }
+        imagePipelineCollection.addPipeline(THRESHOLD) {
+            addOperation(ResizeOperation(SIZE, SIZE))
+            addOperation(ThresholdOperation(0.5))
+        }
+        setCurrentPipeline(EDGES)
     }
+
+    val networkComponent = addNetworkComponent("Pipeline outputs")
+    val network = networkComponent.network
+    val arrays = listOf(EDGES, VERTICAL, HORIZONTAL, THRESHOLD).mapIndexed { i, name ->
+        NeuronArray(SIZE * SIZE).apply {
+            label = name
+            gridMode = true
+            isClamped = true
+            location = point((i % 2) * 180, (i / 2) * 180)
+        }
+    }
+    network.addNetworkModels(arrays, usePlacementManager = false)
 
     with(couplingManager) {
         createCoupling(
             view3dSensor.getProducer(view3dSensor::brightness),
             imageWorld.imageAlbum.getConsumer(imageWorld.imageAlbum::setBrightness)
         )
+        arrays.forEach { array ->
+            val pipeline = imageWorld.imagePipelineCollection.pipelines.first { it.name == array.label }
+            pipeline.getProducer(pipeline::brightness) couple array.getConsumer(array::activationArray)
+        }
     }
 
     withGui {
-        place(odorWorldComponent, SIM_WINDOW_GAP, SIM_WINDOW_GAP, 600, 600)
-        place(imageWorldComponent, SIM_WINDOW_GAP + 600 + SIM_WINDOW_GAP, SIM_WINDOW_GAP, 600, 600)
+        // Odor World and the network stacked on the left; Image World on the right, as tall as both
+        val side = 360
+        val tall = 2 * side + SIM_WINDOW_GAP
+        place(odorWorldComponent, SIM_WINDOW_GAP, SIM_WINDOW_GAP, side, side)
+        place(networkComponent, SIM_WINDOW_GAP, side + 2 * SIM_WINDOW_GAP, side, side)
+        place(imageWorldComponent, side + 2 * SIM_WINDOW_GAP, SIM_WINDOW_GAP, tall, tall)
     }
 
-    workspace.updater.iterate(2)
+    workspace.iterateSuspend(2)
 
     addSidebarInfo(
         """
-        # 3D Navigation + Edge Pipeline
+        # Image pipelines
 
-        This demo is meant to familiarize you with how [Image World](https://docs.simbrain.net/docs/worlds/imageworld.html) and
-        **image processing pipelines** work using a live 3D sensor stream.
+        An [Image World](https://docs.simbrain.net/docs/worlds/imageworld.html) holds an image and any number of
+        pipelines. A pipeline is a list of operations, such as resizing, filtering, or thresholding, applied to the
+        image in order. Each pipeline can be coupled to a network on its own, so one image can feed several
+        differently processed versions to a network at once.
+
+        Here the agent's 3D view streams into the `Pipeline view` window. Four pipelines process it, and each is
+        coupled to the neuron array of the same name in `Pipeline outputs`.
 
         # Simulation Details
 
-        The `Image World` receives a live stream from the agent's view and applies an edge-detection pipeline to it.
+        Every pipeline first shrinks the image to ${SIZE}×$SIZE, one pixel per neuron.
+
+        - `Edges`: grayscale, then edge detection, so only outlines remain.
+        - `Vertical lines`: a Gabor filter that responds to vertical stripes and edges.
+        - `Horizontal lines`: the same Gabor filter turned 90 degrees.
+        - `Threshold`: every pixel becomes black or white.
 
         # Activities
 
-        ## Activity 1: Watch the edge-detected views
+        ## Activity 1: Compare the pipelines
+        1. Press `Run` and watch the agent wander.
+            - The four arrays update together, each showing the same view processed differently.
+            - `Vertical lines` picks out upright shapes such as the landmarks. `Horizontal lines` picks out the
+              long horizontal edges of the walls.
 
-        Click `Run` and watch Amy wander through the world. The `Image World` updates live with edge-detected views of the landmarks she passes. You can also move her manually with the keyboard or mouse.
-         
-        ## Activity 2: Edit the pipeline
+        ## Activity 2: View one pipeline
+        1. In `Pipeline view`, choose another pipeline from the dropdown on the toolbar.
+            - The window shows that pipeline's output. The couplings do not change, so the arrays keep showing all
+              four.
+        2. Choose `Unfiltered` to see the image before any pipeline runs.
 
-        In the `Image World` you can edit the current pipeline and see how this changes the presentation. You can:
+        ## Activity 3: Edit a pipeline
+        1. Choose `Vertical lines`, press `Edit pipeline`, and double-click the Gabor filter.
+        2. Change `Orientation (degrees)` to 45 and press OK.
+            - The `Vertical lines` array now responds to diagonals.
+        3. Try other settings, such as the edge detection `Method`, or the `Threshold` value.
 
-        - In the `Pipeline view` window, click the toolbar's `Edit pipeline` button to edit the current pipeline.
-        - Double click the edge detection operation to adjust its algorithm and parameters.
-        - Observe how these changes affect processed output while you move.
-
+        ## Explore further
+        - Press `Add pipeline` to make your own, then couple it to a new neuron array with the coupling manager.
         """.trimIndent()
     )
+}
+
+private const val SIZE = 40
+private const val EDGES = "Edges"
+private const val VERTICAL = "Vertical lines"
+private const val HORIZONTAL = "Horizontal lines"
+private const val THRESHOLD = "Threshold"
+
+private fun gabor(orientation: Double) = GaborFilter().apply {
+    orientationDegrees = orientation
+    frequency = 0.15
+    sigmaX = 3.0
+    sigmaY = 3.0
+    kernelSize = 11
 }

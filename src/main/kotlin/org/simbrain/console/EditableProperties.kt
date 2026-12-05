@@ -10,6 +10,7 @@ import org.simbrain.util.invokeLegacySetter
 import org.simbrain.util.propertyeditor.CopyableObject
 import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.propertyeditor.GuiEditable
+import org.simbrain.util.propertyeditor.TextValue
 import org.simbrain.util.propertyeditor.TypeOptionVisibility
 import java.math.BigDecimal
 import java.math.MathContext
@@ -214,7 +215,12 @@ private fun convert(property: EditableProperty, text: String, context: Expressio
         cls == Short::class -> whole().toShort()
         cls == Boolean::class -> parseBoolean(property, text)
         cls == String::class -> text
-        cls?.java?.isEnum == true -> chooseOption(cls.java.enumConstants.associateBy { it.toString() }, text, property.name)
+        cls?.java?.isEnum == true -> chooseEnum(cls.java.enumConstants, text, property.name)
+        property.value is TextValue -> try {
+            (property.value as TextValue).fromText(text)
+        } catch (e: IllegalArgumentException) {
+            fail(e.message ?: "${property.name} can't be set to $text.")
+        }
         else -> {
             val types = typeList(property) ?: fail("${property.name} can't be set from the command line.")
             chooseOption(types, text, property.name).kotlin.callNoArgConstructor()
@@ -238,6 +244,13 @@ private fun typeList(property: EditableProperty): Map<String, Class<out Copyable
 /** Names for a list of selectable types, as they would be typed: a rule or a layout is named without that word. */
 fun <T : Any> typeOptions(types: List<Class<out T>>): Map<String, Class<out T>> =
     types.associateBy { it.simpleName.removeSuffix("Rule").removeSuffix("Layout") }
+
+/** Pick an enum constant by its name or by what it is shown as, which can differ, as in VALID and "Valid (unpadded)". */
+private fun chooseEnum(constants: Array<out Any>, text: String, what: String): Any {
+    val wanted = normalized(text)
+    return constants.firstOrNull { normalized((it as Enum<*>).name) == wanted }
+        ?: chooseOption(constants.associateBy { it.toString() }, text, what)
+}
 
 /** Pick from named options by a name in full, ignoring case and punctuation. */
 fun <T> chooseOption(options: Map<String, T>, text: String, what: String): T {

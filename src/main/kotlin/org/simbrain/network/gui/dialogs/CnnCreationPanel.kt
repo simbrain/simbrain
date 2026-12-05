@@ -1,33 +1,36 @@
+/**
+ * The editor a creation dialog shows for the template of a [ConvolutionalNeuralNetwork]: an input shape, conv and
+ * pool layers and dense layers added one by one, and the number of outputs. The property editor has no way to show
+ * the lists of layers, so this stands in for it; building the pipeline is the template's work, and adding the
+ * network is the dialog's, as for any other template.
+ */
 package org.simbrain.network.gui.dialogs
 
 import net.miginfocom.swing.MigLayout
 import org.simbrain.network.core.*
-import org.simbrain.network.gui.ConvLayerTemplate
-import org.simbrain.network.gui.NetworkPanel
-import org.simbrain.network.gui.PoolLayerTemplate
-import org.simbrain.network.gui.addSubnetworkAction
+import org.simbrain.network.subnetworks.CnnPreset
 import org.simbrain.network.subnetworks.ConvolutionalNeuralNetwork
 import org.simbrain.util.*
+import java.awt.BorderLayout
 import javax.swing.*
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
 
 /**
- * Dialog for creating a [ConvolutionalNeuralNetwork] from scratch.
- *
- * Users configure an input shape, add conv/pool layers and dense layers
- * incrementally, and the dialog builds the full pipeline on OK.
+ * @param template the template whose settings are shown, and are set by [commit]
  */
-class CnnCreationDialog(private val networkPanel: NetworkPanel) : StandardDialog() {
+class CnnCreationPanel(private val template: ConvolutionalNeuralNetwork.CreationTemplate) : JPanel(BorderLayout()) {
 
     // Layer spec models
 
     private sealed class LayerSpec {
+        abstract val template: AttachedModelTemplate<TensorLayer>
+
         /** Short description of the layer parameters (no output shape). */
         abstract fun description(): String
         abstract fun outputShape(inputShape: TensorShape): TensorShape
 
-        class Conv(val template: ConvLayerTemplate = ConvLayerTemplate()) : LayerSpec() {
+        class Conv(override val template: ConvLayerTemplate = ConvLayerTemplate()) : LayerSpec() {
             override fun description(): String =
                 "Conv: ${template.kernelSize}x${template.kernelSize}, " +
                         "${template.numFilters} filters, ${template.activation.toDisplayText()}"
@@ -36,7 +39,7 @@ class CnnCreationDialog(private val networkPanel: NetworkPanel) : StandardDialog
                 inputShape.convOutputShape(template.kernelSize, template.stride, template.padding, template.numFilters)
         }
 
-        class Pool(val template: PoolLayerTemplate = PoolLayerTemplate()) : LayerSpec() {
+        class Pool(override val template: PoolLayerTemplate = PoolLayerTemplate()) : LayerSpec() {
             override fun description(): String =
                 "Pool: ${template.poolSize}x${template.poolSize} ${template.poolingType.toDisplayText()}, stride ${template.stride}"
 
@@ -45,18 +48,21 @@ class CnnCreationDialog(private val networkPanel: NetworkPanel) : StandardDialog
         }
     }
 
-    private data class DenseLayerSpec(var neurons: Int = 128)
+    /** @param neurons the text in the field of the layer, which may not be a number once the user has edited it */
+    private data class DenseLayerSpec(var neurons: String = "128")
 
     private val tensorLayers = mutableListOf<LayerSpec>()
     private val denseLayers = mutableListOf<DenseLayerSpec>()
 
     // Input shape fields
-    private val heightField = JTextField("28", 4)
-    private val widthField = JTextField("28", 4)
-    private val channelsField = JTextField("1", 3)
+    private val heightField = JTextField(template.height.toString(), 4)
+    private val widthField = JTextField(template.width.toString(), 4)
+    private val channelsField = JTextField(template.channels.toString(), 3)
 
     // Output field
-    private val outputNeuronsField = JTextField("10", 4)
+    private val outputNeuronsField = JTextField(template.outputs.toString(), 4)
+
+    private val presetBox = JComboBox(CnnPreset.entries.toTypedArray()).apply { selectedItem = template.preset }
 
     // Layer list displays
     // Columns: index | description | -> | C | x | H | x | W | Edit | up | down | Remove
@@ -71,9 +77,22 @@ class CnnCreationDialog(private val networkPanel: NetworkPanel) : StandardDialog
     private val flattenLabel = JLabel()
 
     init {
-        title = "New convolutional neural network"
-
         val mainPanel = JPanel(MigLayout("fillx, ins 10, wrap", "[grow,fill]"))
+
+        val presetPanel = JPanel(MigLayout("ins 0", "[][]"))
+        presetPanel.add(JLabel("Preset:"))
+        presetPanel.add(presetBox)
+        mainPanel.add(presetPanel)
+        presetBox.toolTipText = "A ready-made arrangement of layers. Choosing one replaces the layers below."
+        // The box reports a choice even when it is the preset already shown, which must not undo the user's edits
+        var shownPreset = template.preset
+        presetBox.addActionListener {
+            val preset = presetBox.selectedItem as CnnPreset
+            if (preset != shownPreset) {
+                shownPreset = preset
+                showLayers(preset.tensorLayers(), preset.denseLayers)
+            }
+        }
 
         // Input shape section
         val inputPanel = JPanel(MigLayout("ins 0", "[][][][][][]"))
@@ -146,15 +165,24 @@ class CnnCreationDialog(private val networkPanel: NetworkPanel) : StandardDialog
         outputPanel.add(outputNeuronsField)
         mainPanel.add(outputPanel)
 
-        contentPane = mainPanel
+        add(mainPanel)
 
-        // Add default layers
-        addTensorLayer(LayerSpec.Conv(ConvLayerTemplate().apply { numFilters = 8 }))
-        addTensorLayer(LayerSpec.Pool())
-        addTensorLayer(LayerSpec.Conv(ConvLayerTemplate().apply { numFilters = 16 }))
-        addTensorLayer(LayerSpec.Pool())
+        showLayers(template.tensorLayers, template.denseLayers)
+    }
 
-        pack()
+    /** Replace the layers shown with those given. */
+    private fun showLayers(tensor: List<AttachedModelTemplate<TensorLayer>>, dense: List<Int>) {
+        tensorLayers.clear()
+        tensor.mapTo(tensorLayers) {
+            when (it) {
+                is ConvLayerTemplate -> LayerSpec.Conv(it)
+                is PoolLayerTemplate -> LayerSpec.Pool(it)
+                else -> throw IllegalArgumentException("Not a conv or pool layer: ${it.name}")
+            }
+        }
+        denseLayers.clear()
+        dense.mapTo(denseLayers) { DenseLayerSpec(it.toString()) }
+        rebuildAll()
     }
 
     private fun getInputShape(): TensorShape? {
@@ -183,10 +211,10 @@ class CnnCreationDialog(private val networkPanel: NetworkPanel) : StandardDialog
 
     private fun editTensorLayer(index: Int) {
         when (val spec = tensorLayers[index]) {
-            is LayerSpec.Conv -> spec.template.createEditorDialog(parent = this) {
+            is LayerSpec.Conv -> spec.template.createEditorDialog(parent = SwingUtilities.getWindowAncestor(this)) {
                 rebuildAll()
             }.display()
-            is LayerSpec.Pool -> spec.template.createEditorDialog(parent = this) {
+            is LayerSpec.Pool -> spec.template.createEditorDialog(parent = SwingUtilities.getWindowAncestor(this)) {
                 rebuildAll()
             }.display()
         }
@@ -322,13 +350,13 @@ class CnnCreationDialog(private val networkPanel: NetworkPanel) : StandardDialog
             denseLayerListPanel.add(JLabel("${i + 1}."), "right")
 
             // Neurons field
-            val neuronsField = JTextField(spec.neurons.toString(), 5)
+            val neuronsField = JTextField(spec.neurons, 5)
             neuronsField.document.addDocumentListener(object : DocumentListener {
                 override fun insertUpdate(e: DocumentEvent?) = updateSpec()
                 override fun removeUpdate(e: DocumentEvent?) = updateSpec()
                 override fun changedUpdate(e: DocumentEvent?) = updateSpec()
                 private fun updateSpec() {
-                    neuronsField.text.trim().toIntOrNull()?.let { spec.neurons = it }
+                    spec.neurons = neuronsField.text
                 }
             })
             val fieldPanel = JPanel(MigLayout("ins 0", "[][]")).apply {
@@ -357,132 +385,26 @@ class CnnCreationDialog(private val networkPanel: NetworkPanel) : StandardDialog
         denseLayerListPanel.repaint()
     }
 
-    override fun closeDialogOk() {
-        val inputShape = getInputShape()
-        if (inputShape == null) {
-            showMessage("Invalid input shape.", MessageKind.ERROR)
-            return
+    /**
+     * Set on the template what the panel shows.
+     *
+     * @throws IllegalArgumentException if a field does not hold a number, with a message for the user
+     */
+    fun commit() {
+        val inputShape = getInputShape() ?: throw IllegalArgumentException("Invalid input shape.")
+        val outputNeurons = outputNeuronsField.text.trim().toIntOrNull()
+            ?: throw IllegalArgumentException("Invalid output neuron count.")
+        val denseSizes = denseLayers.mapIndexed { index, spec ->
+            spec.neurons.trim().toIntOrNull()
+                ?: throw IllegalArgumentException("Dense layer ${index + 1} needs a whole number of neurons.")
         }
-
-        if (tensorLayers.isEmpty()) {
-            showMessage("Add at least one tensor layer.", MessageKind.ERROR)
-            return
-        }
-
-        val outputNeurons = try {
-            outputNeuronsField.text.trim().toInt().also { require(it > 0) }
-        } catch (e: Exception) {
-            showMessage("Invalid output neuron count.", MessageKind.ERROR)
-            return
-        }
-
-        // Validate dense layer neuron counts
-        for ((i, spec) in denseLayers.withIndex()) {
-            if (spec.neurons <= 0) {
-                showMessage("Dense layer ${i + 1} must have > 0 neurons.", MessageKind.ERROR)
-                return
-            }
-        }
-
-        // Validate all tensor shapes
-        var currentShape: TensorShape = inputShape
-        for ((i, spec) in tensorLayers.withIndex()) {
-            try {
-                currentShape = spec.outputShape(currentShape)
-            } catch (e: Exception) {
-                showMessage("Error in tensor layer ${i + 1}: ${e.message}", MessageKind.ERROR)
-                return
-            }
-        }
-
-        // Build the pipeline
-        val network = networkPanel.network
-        val location = network.placementManager.insertionLocation
-
-        val inputLayer = TensorLayer(inputShape).apply {
-            label = "Input"
-            isClamped = true
-        }
-        inputLayer.setLocation(location.x, location.y)
-
-        var prevTensor = inputLayer
-        var yOffset = -400.0
-        val allModels = mutableListOf<NetworkModel>(inputLayer)
-
-        // Tensor stages
-        for ((i, spec) in tensorLayers.withIndex()) {
-            val outShape = spec.outputShape(prevTensor.shape)
-            val targetTensor = TensorLayer(outShape)
-
-            when (spec) {
-                is LayerSpec.Conv -> {
-                    targetTensor.activationFunction = spec.template.activation
-                    targetTensor.label = "Conv${i + 1}"
-                    val connector = ConvolutionConnector(
-                        prevTensor, targetTensor,
-                        spec.template.kernelSize, spec.template.numFilters,
-                        spec.template.stride, spec.template.padding
-                    )
-                    allModels.add(targetTensor)
-                    allModels.add(connector)
-                }
-                is LayerSpec.Pool -> {
-                    targetTensor.label = "Pool${i + 1}"
-                    val connector = PoolingConnector(
-                        prevTensor, targetTensor,
-                        spec.template.poolSize, spec.template.stride, spec.template.poolingType
-                    )
-                    allModels.add(targetTensor)
-                    allModels.add(connector)
-                }
-            }
-
-            targetTensor.setLocation(location.x, location.y + yOffset)
-            yOffset -= 400.0
-            prevTensor = targetTensor
-        }
-
-        // Flatten
-        val flatSize = prevTensor.shape.size
-        val flatArray = NeuronArray(flatSize).apply {
-            label = "Flatten"
-        }
-        flatArray.setLocation(location.x, location.y + yOffset)
-        yOffset -= 400.0
-        val flattenConnector = FlattenConnector(prevTensor, flatArray)
-        allModels.add(flatArray)
-        allModels.add(flattenConnector)
-
-        // Dense layers
-        var prevLayer: Layer = flatArray
-        for ((i, spec) in denseLayers.withIndex()) {
-            val denseArray = NeuronArray(spec.neurons).apply {
-                label = "Dense${i + 1}"
-            }
-            denseArray.setLocation(location.x, location.y + yOffset)
-            yOffset -= 400.0
-            val wm = WeightMatrix(prevLayer, denseArray)
-            allModels.add(denseArray)
-            allModels.add(wm)
-            prevLayer = denseArray
-        }
-
-        // Output
-        val outputArray = NeuronArray(outputNeurons).apply {
-            label = "Output"
-        }
-        outputArray.setLocation(location.x, location.y + yOffset)
-        val denseWeights = WeightMatrix(prevLayer, outputArray)
-        allModels.add(outputArray)
-        allModels.add(denseWeights)
-
-        // Create the CNN wrapper — it discovers the pipeline from inputLayer to outputArray.
-        // Only the CNN subnetwork is added to the network; its children live in the
-        // subnetwork's modelList and are removed from top-level networkModels.
-        addSubnetworkAction(networkPanel) {
-            ConvolutionalNeuralNetwork(inputLayer, outputArray)
-        }
-
-        super.closeDialogOk()
+        // First, since choosing a preset replaces the layers
+        template.preset = presetBox.selectedItem as CnnPreset
+        template.height = inputShape.height
+        template.width = inputShape.width
+        template.channels = inputShape.channels
+        template.outputs = outputNeurons
+        template.tensorLayers = tensorLayers.map { it.template }
+        template.denseLayers = denseSizes
     }
 }

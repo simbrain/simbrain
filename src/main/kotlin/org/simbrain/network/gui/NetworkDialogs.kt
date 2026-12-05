@@ -1,27 +1,35 @@
 /** Network dialog factories, including dispatch of property editors for a captured selection. */
 package org.simbrain.network.gui
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.swing.Swing
+import kotlinx.coroutines.withContext
 import org.simbrain.network.NetworkComponent
 import org.simbrain.network.connections.ConnectionStrategy
 import org.simbrain.network.connections.RandomWeightInitializer
 import org.simbrain.network.core.*
+import org.simbrain.network.gui.dialogs.CnnCreationPanel
+import org.simbrain.network.gui.dialogs.LayeredNetworkCreationPanel
 import org.simbrain.network.gui.dialogs.PercentExcitatoryPanel
 import org.simbrain.network.gui.dialogs.SynapseAdjustmentPanel
 import org.simbrain.network.gui.dialogs.createTestInputPanel
+import org.simbrain.network.subnetworks.ConvolutionalNeuralNetwork
+import org.simbrain.network.subnetworks.LayeredNetworkTemplate
+import org.simbrain.network.subnetworks.Subnetwork
 import org.simbrain.network.gui.dialogs.text.TextDialog
 import org.simbrain.network.gui.nodes.SynapseGroupNode
 import org.simbrain.network.gui.nodes.TextNode
 import org.simbrain.network.llm.LanguageModel
-import org.simbrain.network.llm.TinyLanguageModel
 import org.simbrain.network.llm.obtainWeightsInteractive
-import org.simbrain.network.smile.ClassifierNetwork
 import org.simbrain.util.*
 import org.simbrain.util.piccolo.SceneGraphBrowser
 import org.simbrain.util.propertyeditor.AnnotatedPropertyEditor
 import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.propertyeditor.objectWrapper
 import org.simbrain.util.propertyeditor.wrapperWidget
+import org.simbrain.util.widgets.ShowHelpAction
 import java.awt.BorderLayout
 import java.awt.Dimension
 import java.awt.event.WindowAdapter
@@ -47,247 +55,172 @@ fun NetworkPanel.showEditDialogsForSelectedModels() {
     plan.createDialogs(this).forEach { it.display() }
 }
 
-fun NetworkPanel.showNeuronArrayCreationDialog() {
-    NeuronArray.CreationTemplate().createEditorDialog {
-        val neuronArray = it.create()
-        network.addNetworkModelAsync(neuronArray)
-        undoManager.addUndoableAction(
-            description = "Create neuron array ${neuronArray.id}",
-            undo = { neuronArray.delete() },
-            redo = { network.addNetworkModel(neuronArray, usePlacementManager = false, useAutoAssignedId = false) }
-        )
-    }.also {
-        it.title = "Create neuron array"
-    }.display()
-}
-
-fun NetworkPanel.showAddNeuronArrayDialog(sourceNeuronArray: NeuronArray) {
-    NeuronArray.CreationTemplate().apply {
-        numNodes = (sourceNeuronArray.size / 2).coerceAtLeast(1)
-    }.createEditorDialog {
-        addNeuronArray(sourceNeuronArray, it)
-    }.also {
-        it.title = "Add neuron array from ${sourceNeuronArray.displayName}"
-    }.display()
-}
-
-internal fun NetworkPanel.addNeuronArray(
-    sourceNeuronArray: NeuronArray,
-    template: NeuronArray.CreationTemplate
-): Pair<NeuronArray, WeightMatrix> {
-    val targetNeuronArray = template.create()
-    targetNeuronArray.shouldBePlaced = false
-    val connector = WeightMatrix(sourceNeuronArray, targetNeuronArray)
-    network.addNetworkModelAsync(targetNeuronArray, usePlacementManager = false)
-    targetNeuronArray.setLocation(sourceNeuronArray.locationX, sourceNeuronArray.locationY - 400)
-    network.addNetworkModelAsync(connector, usePlacementManager = false)
-    undoManager.addUndoableAction(
-        description = "Add neuron array from ${sourceNeuronArray.id}",
-        undo = { network.deleteModels(listOf(connector, targetNeuronArray)) },
-        redo = {
-            network.addNetworkModel(targetNeuronArray, usePlacementManager = false, useAutoAssignedId = false)
-            targetNeuronArray.setLocation(sourceNeuronArray.locationX, sourceNeuronArray.locationY - 400)
-            network.addNetworkModel(connector, usePlacementManager = false, useAutoAssignedId = false)
-            connector.afterRestore()
+/**
+ * The dialog for creating a model of [type]: it shows the properties of the type's template, and on OK makes the
+ * model and adds it to the network, where the addition can be undone. If the model can't be made from what was
+ * entered, the dialog says why and stays open, so that it can be corrected.
+ *
+ * @param reportProblem shows the user why a model could not be made
+ */
+fun NetworkPanel.createModelCreationDialog(
+    type: NetworkModelType,
+    reportProblem: (String) -> Unit = { showMessage(it, MessageKind.ERROR) }
+): StandardDialog {
+    val template = type.newTemplate()
+    val dialog = StandardDialog()
+    // Centered again on the canvas after a change of size, since growing in place can push the buttons off screen
+    val editor = templateEditor(template) {
+        dialog.pack()
+        dialog.setLocationRelativeTo(this)
+    }
+    var model: NetworkModel? = null
+    return dialog.apply {
+        contentPane = editor.component
+        title = "Create ${type.label}"
+        setClosingCheck {
+            model = modelFrom(template, editor, type, reportProblem)
+            model != null
         }
-    )
-    return targetNeuronArray to connector
-}
-
-fun NetworkPanel.showActivationSequenceCreationDialog() {
-    ActivationSequence.CreationTemplate().createEditorDialog {
-        val activationSequence = it.create()
-        network.addNetworkModelAsync(activationSequence)
-        undoManager.addUndoableAction(
-            description = "Create activation sequence ${activationSequence.id}",
-            undo = { activationSequence.delete() },
-            redo = { network.addNetworkModel(activationSequence, usePlacementManager = false, useAutoAssignedId = false) }
-        )
-    }.also {
-        it.title = "Create activation sequence"
-    }.display()
-}
-
-fun NetworkPanel.showTensorCreationDialog() {
-    TensorLayer.CreationTemplate().createEditorDialog {
-        val tensor = it.create()
-        network.addNetworkModelAsync(tensor)
-        undoManager.addUndoableAction(
-            description = "Create tensor ${tensor.id}",
-            undo = { tensor.delete() },
-            redo = { network.addNetworkModel(tensor, usePlacementManager = false, useAutoAssignedId = false) }
-        )
-    }.also {
-        it.title = "Create tensor"
-    }.display()
+        addCommitTask {
+            // Started here rather than queued, so the model is in the network when the dialog closes
+            model?.let { launch(start = CoroutineStart.UNDISPATCHED) { addWithUndo(listOf(it), "Add ${type.label}") } }
+        }
+        type.helpUrl?.let { addButton(JButton(ShowHelpAction(it))) }
+    }
 }
 
 /**
- * Dialog for adding a convolution layer (target Tensor + ConvolutionConnector) from a source Tensor.
+ * What a creation dialog shows for a template.
+ *
+ * @param commit sets on the template what was entered in [component]. It throws an [IllegalArgumentException], with
+ * a message for the user, if what was entered can't be used.
  */
-fun NetworkPanel.showAddConvLayerDialog(sourceTensorLayer: TensorLayer) {
-    val template = ConvLayerTemplate()
-    template.createEditorDialog {
-        addConvLayer(sourceTensorLayer, it)
-    }.also {
-        it.title = "Add conv layer from ${sourceTensorLayer.displayName}"
-    }.display()
+private class TemplateEditor(val component: JPanel, val commit: () -> Unit)
+
+/**
+ * The editor for [template]: the property editor, except for a template with a setting it can't show.
+ *
+ * @param onResize called when the editor has changed size, for the dialog to fit itself to it
+ */
+private fun templateEditor(template: NetworkModelTemplate, onResize: () -> Unit): TemplateEditor = when (template) {
+    is LayeredNetworkTemplate -> LayeredNetworkCreationPanel(template, onResize).let { TemplateEditor(it, it::commit) }
+    is ConvolutionalNeuralNetwork.CreationTemplate -> CnnCreationPanel(template).let { TemplateEditor(it, it::commit) }
+    else -> AnnotatedPropertyEditor(listOf(template)).let { editor -> TemplateEditor(editor) { editor.commitChanges() } }
 }
 
 /**
- * Dialog for adding a pooling layer (target Tensor + PoolingConnector) from a source Tensor.
+ * The model that [template] describes once it holds what was entered in [editor], or null, with the reason given to
+ * [reportProblem], if it can't be made.
  */
-fun NetworkPanel.showAddPoolLayerDialog(sourceTensorLayer: TensorLayer) {
-    val template = PoolLayerTemplate()
-    template.createEditorDialog {
-        addPoolLayer(sourceTensorLayer, it)
-    }.also {
-        it.title = "Add pool layer from ${sourceTensorLayer.displayName}"
-    }.display()
-}
-
-internal fun NetworkPanel.addConvLayer(sourceTensorLayer: TensorLayer, template: ConvLayerTemplate): Pair<TensorLayer, ConvolutionConnector> {
-    val outputShape = sourceTensorLayer.shape.convOutputShape(
-        template.kernelSize, template.stride, template.padding, template.numFilters
-    )
-    val targetTensorLayer = TensorLayer(outputShape)
-    targetTensorLayer.activationFunction = template.activation
-    targetTensorLayer.shouldBePlaced = false
-    val connector = ConvolutionConnector(
-        sourceTensorLayer, targetTensorLayer,
-        template.kernelSize, template.numFilters, template.stride, template.padding
-    )
-    network.addNetworkModelAsync(targetTensorLayer, usePlacementManager = false)
-    targetTensorLayer.setLocation(sourceTensorLayer.locationX, sourceTensorLayer.locationY - 400)
-    network.addNetworkModelAsync(connector, usePlacementManager = false)
-    undoManager.addUndoableAction(
-        description = "Add conv layer from ${sourceTensorLayer.id}",
-        undo = { network.deleteModels(listOf(targetTensorLayer)) },
-        redo = {
-            network.addNetworkModel(targetTensorLayer, usePlacementManager = false, useAutoAssignedId = false)
-            targetTensorLayer.setLocation(sourceTensorLayer.locationX, sourceTensorLayer.locationY - 400)
-            network.addNetworkModel(connector, usePlacementManager = false, useAutoAssignedId = false)
-            connector.afterRestore()
+private fun NetworkPanel.modelFrom(
+    template: NetworkModelTemplate,
+    editor: TemplateEditor,
+    type: NetworkModelType,
+    reportProblem: (String) -> Unit
+): NetworkModel? {
+    fun turnedDown(e: RuntimeException): NetworkModel? {
+        reportProblem(e.message ?: "The ${type.label} could not be created.")
+        return null
+    }
+    return try {
+        editor.commit()
+        // Asking for weights is for a dialog to do, which the template leaves alone
+        if (template is LanguageModel.CreationTemplate) {
+            template.create("").takeIf { it.obtainWeightsInteractive(network) }
+        } else {
+            template.create(network)
         }
-    )
-    return targetTensorLayer to connector
-}
-
-internal fun NetworkPanel.addPoolLayer(sourceTensorLayer: TensorLayer, template: PoolLayerTemplate): Pair<TensorLayer, PoolingConnector> {
-    val outputShape = sourceTensorLayer.shape.poolOutputShape(template.poolSize, template.stride)
-    val targetTensorLayer = TensorLayer(outputShape)
-    targetTensorLayer.shouldBePlaced = false
-    val connector = PoolingConnector(sourceTensorLayer, targetTensorLayer, template.poolSize, template.stride, template.poolingType)
-    network.addNetworkModelAsync(targetTensorLayer, usePlacementManager = false)
-    targetTensorLayer.setLocation(sourceTensorLayer.locationX, sourceTensorLayer.locationY - 400)
-    network.addNetworkModelAsync(connector, usePlacementManager = false)
-    undoManager.addUndoableAction(
-        description = "Add pool layer from ${sourceTensorLayer.id}",
-        undo = { network.deleteModels(listOf(targetTensorLayer)) },
-        redo = {
-            network.addNetworkModel(targetTensorLayer, usePlacementManager = false, useAutoAssignedId = false)
-            targetTensorLayer.setLocation(sourceTensorLayer.locationX, sourceTensorLayer.locationY - 400)
-            network.addNetworkModel(connector, usePlacementManager = false, useAutoAssignedId = false)
-            connector.afterRestore()
-        }
-    )
-    return targetTensorLayer to connector
+    } catch (e: IllegalArgumentException) {
+        turnedDown(e)
+    } catch (e: IllegalStateException) {
+        turnedDown(e)
+    }
 }
 
 /**
- * Add a flatten layer: creates a NeuronArray sized to the source Tensor's total element count
- * and a FlattenConnector linking them. No dialog needed since the size is fully determined.
+ * The actions that add to [source] a model of each kind in [attachedModelTypes] that can start from it, for the
+ * context menu of its node. A kind with settings to choose opens a dialog for them first.
  */
-fun NetworkPanel.addFlattenLayer(sourceTensorLayer: TensorLayer) {
-    val flatSize = sourceTensorLayer.shape.size
-    val targetArray = NeuronArray(flatSize)
-    targetArray.shouldBePlaced = false
-    val connector = FlattenConnector(sourceTensorLayer, targetArray)
-    network.addNetworkModelAsync(targetArray, usePlacementManager = false)
-    targetArray.setLocation(sourceTensorLayer.locationX, sourceTensorLayer.locationY - 400)
-    network.addNetworkModelAsync(connector, usePlacementManager = false)
-    undoManager.addUndoableAction(
-        description = "Add flatten layer from ${sourceTensorLayer.id}",
-        undo = { network.deleteModels(listOf(connector, targetArray)) },
-        redo = {
-            network.addNetworkModel(targetArray, usePlacementManager = false, useAutoAssignedId = false)
-            targetArray.setLocation(sourceTensorLayer.locationX, sourceTensorLayer.locationY - 400)
-            network.addNetworkModel(connector, usePlacementManager = false, useAutoAssignedId = false)
-            connector.afterRestore()
+fun NetworkPanel.attachedModelActions(source: NetworkModel): List<AbstractAction> =
+    attachedModelTypes.filter { it.sourceType.isInstance(source) }.map { type ->
+        createAction(name = "Add ${type.label}" + if (type.hasSettings) "..." else "") {
+            if (type.hasSettings) {
+                // Actions of the panel run off the event thread, which is where a dialog has to be built
+                withContext(Dispatchers.Swing) {
+                    createAttachedModelDialog(type, source)?.display(parent = this@attachedModelActions)
+                }
+            } else {
+                addAttachedModel(type, source)
+            }
         }
-    )
+    }
+
+/**
+ * The dialog for adding to [source] a model of [type]: it shows the settings of the type's template, and on OK makes
+ * the model with what connects it to the source and adds both, where the addition can be undone. If they can't be
+ * made from what was entered, the dialog says why and stays open.
+ *
+ * @param reportProblem shows the user why the model could not be made
+ * @return the dialog, or null if a model of this type can't start from [source]
+ */
+fun NetworkPanel.createAttachedModelDialog(
+    type: AttachedModelType<*>,
+    source: NetworkModel,
+    reportProblem: (String) -> Unit = { showMessage(it, MessageKind.ERROR) }
+): StandardDialog? {
+    val creation = type.startingFrom(source) ?: return null
+    val editor = AnnotatedPropertyEditor(listOf(creation.template))
+    var models: List<NetworkModel>? = null
+    return StandardDialog(editor).apply {
+        title = "Add ${type.label} from ${source.displayName}"
+        setClosingCheck {
+            editor.commitChanges()
+            models = attachedModels(creation, type, reportProblem)
+            models != null
+        }
+        addCommitTask {
+            // Started here rather than queued, so the models are in the network when the dialog closes
+            models?.let { launch(start = CoroutineStart.UNDISPATCHED) { addWithUndo(it, attachedModelDescription(type, source)) } }
+        }
+    }
 }
 
 /**
- * Template for convolution layer creation dialog.
+ * Add what [type] makes from [source] with its settings as they are, as one step that can be undone. The models are
+ * made once nothing else can change the network, since making them hooks them to [source], and none are made if
+ * [source] has left the network by then.
+ *
+ * @param reportProblem shows the user why the models could not be made
+ * @return the models that went in
  */
-class ConvLayerTemplate : EditableObject {
-    @UserParameter(label = "Filter size", description = "Spatial size of each filter", minimumValue = 1.0, order = 1)
-    var kernelSize = 3
-
-    @UserParameter(label = "Num filters", description = "Number of output filters", minimumValue = 1.0, order = 2)
-    var numFilters = 8
-
-    @UserParameter(label = "Stride", description = "Convolution stride", minimumValue = 1.0, order = 3)
-    var stride = 1
-
-    @UserParameter(
-        label = "Padding",
-        description = "Valid keeps the filter inside the input with no padding, while Same pads the input so the filter can extend beyond the original edges.",
-        order = 4
-    )
-    var padding = Padding.SAME
-
-    @UserParameter(label = "Activation", description = "Activation function for output tensor", order = 5)
-    var activation = TensorActivation.RELU
-
-    override val name = "Convolution layer"
+suspend fun NetworkPanel.addAttachedModel(
+    type: AttachedModelType<*>,
+    source: NetworkModel,
+    reportProblem: (String) -> Unit = { showMessage(it, MessageKind.ERROR) }
+): List<NetworkModel> {
+    val creation = type.startingFrom(source) ?: return emptyList()
+    return makeAndAddWithUndo(attachedModelDescription(type, source)) {
+        if (network.holds(source)) attachedModels(creation, type, reportProblem).orEmpty() else emptyList()
+    }
 }
 
-/**
- * Template for pooling layer creation dialog.
- */
-class PoolLayerTemplate : EditableObject {
-    @UserParameter(label = "Pool size", description = "Spatial size of pooling window", minimumValue = 1.0, order = 1)
-    var poolSize = 2
+/** Whether [model] is in the network, on its own or inside a subnetwork. */
+private fun Network.holds(model: NetworkModel) =
+    model in allModels || allModels.any { it is Subnetwork && model in it.modelList.all }
 
-    @UserParameter(label = "Stride", description = "Pooling stride", minimumValue = 1.0, order = 2)
-    var stride = 2
+private fun attachedModelDescription(type: AttachedModelType<*>, source: NetworkModel) =
+    "Add ${type.label} from ${source.id}"
 
-    @UserParameter(label = "Pooling type", description = "MAX or AVERAGE pooling", order = 3)
-    var poolingType = PoolingType.MAX
-
-    override val name = "Pooling layer"
-}
-
-fun NetworkPanel.showLanguageModelCreationDialog() {
-    LanguageModel.CreationTemplate().createEditorDialog("Create language model") { template ->
-        val languageModel = template.create("")
-        if (languageModel.obtainWeightsInteractive(network)) {
-            addLanguageModel(languageModel)
-        }
-    }.display()
-}
-
-private fun NetworkPanel.addLanguageModel(languageModel: LanguageModel) {
-    network.addNetworkModelAsync(languageModel)
-    undoManager.addUndoableAction(
-        description = "Add language model ${languageModel.id}",
-        undo = { languageModel.delete() },
-        redo = { network.addNetworkModel(languageModel, usePlacementManager = false, useAutoAssignedId = false) }
-    )
-}
-
-fun NetworkPanel.showTinyLanguageModelCreationDialog() {
-    TinyLanguageModel.CreationTemplate().createEditorDialog("Create tiny language model") { template ->
-        val tinyLanguageModel = template.create()
-        network.addNetworkModelAsync(tinyLanguageModel)
-        undoManager.addUndoableAction(
-            description = "Add tiny language model ${tinyLanguageModel.id}",
-            undo = { tinyLanguageModel.delete() },
-            redo = { network.addNetworkModel(tinyLanguageModel, usePlacementManager = false, useAutoAssignedId = false) }
-        )
-    }.display()
+/** What [creation] makes, or null, with the reason given to [reportProblem], if it can't be made. */
+private fun attachedModels(
+    creation: AttachedCreation,
+    type: AttachedModelType<*>,
+    reportProblem: (String) -> Unit
+): List<NetworkModel>? = try {
+    creation.create()
+} catch (e: IllegalArgumentException) {
+    reportProblem(e.message ?: "The ${type.label} could not be created.")
+    null
 }
 
 fun NetworkPanel.createNeuronCollectionDialog(neuronGroup: NeuronCollection) = neuronGroup.createEditorDialog()
@@ -399,19 +332,6 @@ fun SynapseGroupNode.getDialog(): StandardDialog {
     }
 
     return dialog
-}
-
-/**
- * Show dialog for Smile classifier creation
- */
-fun NetworkPanel.showClassifierCreationDialog() {
-    val creator = ClassifierNetwork.ClassifierCreator()
-    AnnotatedPropertyEditor(creator).displayInDialog {
-        commitChanges()
-        addSubnetworkAction(this@NetworkPanel) { creator.create(network) }
-    }.also {
-        it.title = "Create classifier"
-    }
 }
 
 fun NetworkPanel.showUndoHistoryDialog() {

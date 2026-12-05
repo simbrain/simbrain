@@ -1,11 +1,17 @@
+/**
+ * The discrete Hopfield network, and [Hopfield.HopfieldCreator], the template that the Insert menu and the command
+ * line make one from. Laying out the neurons is part of creating the network, so it is done by the template rather
+ * than by whatever asks for the network.
+ */
 package org.simbrain.network.subnetworks
 
 import org.simbrain.network.core.*
+import org.simbrain.network.layouts.GridLayout
+import org.simbrain.network.layouts.Layout
 import org.simbrain.network.trainers.UnsupervisedNetwork
 import org.simbrain.network.trainers.UnsupervisedTrainer
 import org.simbrain.network.updaterules.ThresholdRule
 import org.simbrain.util.*
-import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.stats.ProbabilityDistribution
 import org.simbrain.util.stats.distributions.NormalDistribution
 
@@ -223,8 +229,9 @@ class Hopfield : Subnetwork, UnsupervisedNetwork {
 
     /**
      * Helper class for creating new Hopfield nets using [org.simbrain.util.propertyeditor.AnnotatedPropertyEditor].
+     * It is also what the command line fills in to add one.
      */
-    class HopfieldCreator : EditableObject {
+    class HopfieldCreator : NetworkModelTemplate {
 
         /**
          * Default number of neurons.
@@ -238,9 +245,23 @@ class Hopfield : Subnetwork, UnsupervisedNetwork {
         )
         var numNeurons: Int = DEFAULT_NUM_UNITS
 
+        @UserParameter(label = "Layout", description = "How the neurons are arranged", order = 10)
+        var layout: Layout = GridLayout()
+
         fun create(): Hopfield {
-            return Hopfield(numNeurons)
+            val hopfield = Hopfield(numNeurons)
+            if (hopfield.neuronGroup.size == 2) {
+                // A pair is set side by side, whatever the layout
+                val (first, second) = hopfield.neuronGroup.neuronList
+                second.setLocation(first.x + 100, first.y)
+            } else {
+                hopfield.neuronGroup.layout = layout
+                hopfield.neuronGroup.applyLayout()
+            }
+            return hopfield
         }
+
+        override fun create(network: Network) = create()
     }
 
 }

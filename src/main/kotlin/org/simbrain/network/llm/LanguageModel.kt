@@ -3,6 +3,7 @@ package org.simbrain.network.llm
 import org.simbrain.network.compositor.*
 import org.simbrain.network.core.Network
 import org.simbrain.network.core.NetworkDebugInfoProvider
+import org.simbrain.network.core.NetworkModelTemplate
 import org.simbrain.network.core.XStreamConstructor
 import org.simbrain.network.events.LocationEvents
 import org.simbrain.network.gui.dialogs.NetworkPreferences
@@ -11,7 +12,6 @@ import org.simbrain.network.trainers.SamplingStrategy
 import org.simbrain.util.HuggingFaceFileTokenizer
 import org.simbrain.util.Tokenizer
 import org.simbrain.util.UserParameter
-import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.propertyeditor.GuiEditable
 import org.simbrain.util.roundToString
 import org.simbrain.workspace.Consumable
@@ -853,7 +853,7 @@ class LanguageModel @XStreamConstructor constructor() : GenerativeModel(), Netwo
         )
     }
 
-    class CreationTemplate : EditableObject {
+    class CreationTemplate : NetworkModelTemplate {
 
         @UserParameter(
             label = "Context window size",
@@ -867,6 +867,15 @@ class LanguageModel @XStreamConstructor constructor() : GenerativeModel(), Netwo
 
         fun create(weightsDirectory: String): LanguageModel =
             LanguageModel(weightsDirectory, contextWindowSize)
+
+        /** A model over the weights already on this machine. Fetching them takes the user's consent, so is not done here. */
+        override fun create(network: Network): LanguageModel {
+            val directory = Lfm2Weights.findWeightsDirectory() ?: error(
+                "No ${Lfm2Weights.MODEL_NAME} weights were found on this machine. Adding a language model from the " +
+                    "Insert menu of a network window offers to download or locate them."
+            )
+            return create(directory.toString())
+        }
 
         override val name = "Language model"
     }

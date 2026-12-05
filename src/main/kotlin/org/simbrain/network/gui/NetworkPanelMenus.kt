@@ -90,12 +90,7 @@ val NetworkPanel.insertMenu
             add(addNeuronsAction)
             addSeparator()
             add(addGroupAction)
-            add(addNeuronArrayAction)
-            add(addTensorAction)
-            add(addClassifierAction)
-            add(addActivationSequenceAction)
-            add(addLanguageModelAction)
-            add(addTinyLanguageModelAction)
+            addModelActions.forEach { add(it) }
             // add(addDeepNetAction)
             add(newNetworkMenu)
             addSeparator()

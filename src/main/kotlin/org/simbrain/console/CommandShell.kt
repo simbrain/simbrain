@@ -492,23 +492,28 @@ class CommandShell(
     /**
      * Completions for a path: what the last part of it could mean among the contents of what comes before, or for a
      * name by itself that is not in the current location, where it could be anywhere in the workspace.
+     *
+     * @param accepts whether a path to this object is worth offering. It is given each object once, so a command
+     * can leave out what it has no use for without looking every path up again.
      */
-    fun pathCandidates(partial: String): List<Candidate> {
+    fun pathCandidates(partial: String, accepts: (Any) -> Boolean = { true }): List<Candidate> {
         val prefix = partial.substring(0, partial.lastIndexOf('/') + 1)
         val parent = if (prefix.isEmpty()) current else resolveQuietly(prefix).singleOrNull() ?: return emptyList()
         val children = childrenOf(parent.value).orEmpty()
         val typed = partial.removePrefix(prefix)
-        val local = looseMatches(children.keys, typed)
+        val local = looseMatches(children.keys, typed).filter { accepts(children.getValue(it)) }
             .map { name -> Candidate(prefix + name, if (childrenOf(children.getValue(name)) != null) "/" else " ") }
-        return if (local.isNotEmpty() || prefix.isNotEmpty()) local else candidatesEverywhere(typed)
+        return if (local.isNotEmpty() || prefix.isNotEmpty()) local else candidatesEverywhere(typed, accepts)
     }
 
-    private fun candidatesEverywhere(typed: String): List<Candidate> {
+    private fun candidatesEverywhere(typed: String, accepts: (Any) -> Boolean): List<Candidate> {
         val wanted = normalized(typed)
         if (wanted.isEmpty()) return emptyList()
         fun names(node: Node) = listOfNotNull(node.name, (node.value as? NetworkModel)?.label).map(::normalized)
-        fun matching(test: (String) -> Boolean) =
-            distinctValues(descendants(root).filter { node -> names(node).any(test) }.take(MAX_COMPLETIONS_EVERYWHERE).toList())
+        fun matching(test: (String) -> Boolean) = distinctValues(
+            descendants(root).filter { node -> names(node).any(test) && accepts(node.value) }
+                .take(MAX_COMPLETIONS_EVERYWHERE).toList()
+        )
         val found = matching { it.startsWith(wanted) }.ifEmpty { matching { wanted in it } }
         val fromWorkspace = if (current.path.isEmpty()) "" else "/"
         return found.map { Candidate(fromWorkspace + it.path.joinToString("/"), if (childrenOf(it.value) != null) "/" else " ") }

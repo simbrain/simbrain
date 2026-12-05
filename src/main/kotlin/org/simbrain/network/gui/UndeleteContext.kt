@@ -5,8 +5,9 @@
  *
  * [Network.deleteModels] is used quite a bit because undo/redo often involves deleting models.
  *
- * [deleteWithUndo] and [recordAddition] put a deletion or an addition on the panel's undo stack. They are what anything
- * outside the panel that removes or adds models, such as the command line, uses to stay on the same stack as the GUI.
+ * [deleteWithUndo], [addWithUndo], and [recordAddition] put a deletion or an addition on the panel's undo stack. They
+ * are what anything that removes or adds models uses to stay on one stack, whether it is a dialog of the panel or
+ * something outside it, such as the command line.
  *
  * Also see [NetworkModel.afterRestore]
  */
@@ -279,4 +280,35 @@ fun NetworkPanel.recordAddition(models: List<NetworkModel>, description: String)
         },
         redo = { undeleteContext?.restore(deletedModels) }
     )
+}
+
+/**
+ * Add [models] to the network and put the addition on the undo stack, with nothing undone or redone in between.
+ *
+ * @param description what the addition is called in the undo history
+ * @return the models that went in. One the network turns down, such as a synapse between neurons that are already
+ * connected, is left out: it is not in the network, and deleting it to undo would unhook the synapse that is.
+ */
+suspend fun NetworkPanel.addWithUndo(models: List<NetworkModel>, description: String): List<NetworkModel> =
+    makeAndAddWithUndo(description) { models }
+
+/**
+ * Make models and add them as [addWithUndo] does, with the making inside the same hold on the undo history. Nothing
+ * is deleted, undone or redone between [make] looking at the network and its models going in, and nothing is made if
+ * the wait for the hold is cancelled. This is for models that hook themselves to one in the network as they are made.
+ *
+ * @param make returns the models to add. What it throws is passed on, with nothing added.
+ */
+suspend fun NetworkPanel.makeAndAddWithUndo(
+    description: String,
+    make: suspend () -> List<NetworkModel>
+): List<NetworkModel> {
+    val added = mutableListOf<NetworkModel>()
+    // Added and recorded before waiting for the canvas, so that a cancel while waiting leaves nothing unrecorded
+    val pending = undoManager.exclusive {
+        make().mapNotNull { model -> network.addNetworkModelAsync(model)?.also { added += model } }
+            .also { recordAddition(added, description) }
+    }
+    pending.awaitAll()
+    return added
 }

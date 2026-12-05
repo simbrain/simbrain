@@ -103,6 +103,18 @@ Give a network node a `ShapeCaption` only when its drawing hides its shape, as w
 3. Add to `RULE_LIST` in `SynapseUpdateRule.kt`
 4. Test in GUI
 
+**Adding a kind of network model that users create (a layer, a subnetwork):**
+1. Give it a template: a class implementing `NetworkModelTemplate`, with a `@UserParameter` or `GuiEditable` property for each thing the user chooses, and a `create(network)` that returns the model
+2. Put anything a dialog would do after creating the model, such as applying a layout, in `create`
+3. Add it to `networkModelTypes` in `network/core/NetworkModelTypes.kt`. That gives it an Insert menu item, a creation dialog, and an `add <type>` command at the command line, all with undo
+4. Do not write a creation dialog or an undo action for it by hand
+5. A setting the property editor can't show, such as a list of layers, still lives on the template. Make its type a `TextValue` so the command line can set it, and give the template an editor panel in `templateEditor` in `NetworkDialogs.kt`; the shared dialog still creates the model and records the undo (see `LayeredNetworkTemplate`)
+
+**Adding a kind of network model that starts from one already there (a layer that a tensor layer feeds):**
+1. Give it a template implementing `AttachedModelTemplate<S>`, where `S` is the kind of model it starts from. Its `create(source)` returns the new model, placed beside the source with `placeAfter`, and then what connects the two
+2. Add it to `attachedModelTypes` in `network/core/AttachedModelTypes.kt`. That gives it a dialog for its settings and `add <type> from=<path>` at the command line, with undo, and an item in the context menu of tensor layer and neuron array nodes
+3. For a source of another kind, have its node add `networkPanel.attachedModelActions(model)` to its context menu, as `TensorNode` does
+
 ## User-Editable Properties
 
 **Kotlin (preferred):**

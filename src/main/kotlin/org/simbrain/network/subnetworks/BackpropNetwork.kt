@@ -50,6 +50,10 @@ class BackpropNetwork : FeedForward, SupervisedNetwork {
     @XStreamConstructor()
     private constructor() : super()
 
+    class CreationTemplate : LayeredNetworkTemplate() {
+        override fun newNetwork(sizes: IntArray, location: Point2D) = BackpropNetwork(sizes, location)
+    }
+
     override lateinit var trainingSet: TrainingDataset
 
     override lateinit var testingSet: TrainingDataset

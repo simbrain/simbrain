@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.simbrain.network.NetworkComponent
+import org.simbrain.network.core.ConvolutionConnector
 import org.simbrain.network.core.Network
 import org.simbrain.network.core.NetworkModel
 import org.simbrain.network.core.Neuron
@@ -22,9 +23,11 @@ import org.simbrain.network.core.NeuronArray
 import org.simbrain.network.core.NeuronCollection
 import org.simbrain.network.core.Synapse
 import org.simbrain.network.core.SynapseGroup
+import org.simbrain.network.core.TensorLayer
 import org.simbrain.network.core.WeightMatrix
 import org.simbrain.network.desktop.NetworkDesktopComponent
 import org.simbrain.network.gui.NetworkPanel
+import org.simbrain.network.subnetworks.Hopfield
 import org.simbrain.network.updaterules.SigmoidalRule
 import org.simbrain.util.awaitUntil
 import org.simbrain.workspace.Workspace
@@ -67,6 +70,39 @@ class CommandUndoTest {
 
         assertEquals("Redid: Add 3 neuron(s)", shell.run("redo"))
         assertEquals(listOf("Neuron_1", "Neuron_2", "Neuron_3"), network.ids(Neuron::class.java))
+    }
+
+    @Test
+    fun `undo takes back a subnetwork made from a template and redo brings it back whole`() {
+        val (shell, network) = shellWithCanvas().let { it.shell to it.network }
+        shell.run("add hopfield numNeurons=4 in=net1")
+        val hopfield = network.allModels.filterIsInstance<Hopfield>().single()
+        val parts = hopfield.modelList.all.mapNotNull { it.id }.sorted()
+
+        assertEquals("Undid: Add Hopfield network", shell.run("undo"))
+        assertEquals(emptyList<NetworkModel>(), network.allModels.toList())
+
+        assertEquals("Redid: Add Hopfield network", shell.run("redo"))
+        assertSame(hopfield, network.allModels.filterIsInstance<Hopfield>().single())
+        assertEquals(parts, hopfield.modelList.all.mapNotNull { it.id }.sorted())
+        assertEquals(4, hopfield.neuronGroup.neuronList.size)
+    }
+
+    @Test
+    fun `a model added from another is taken back with its connection in one step, and redo hooks both up again`() {
+        val (shell, network) = shellWithCanvas().let { it.shell to it.network }
+        shell.run("add tensor height=4 width=4 label=image in=net1")
+        val image = network.getModels<TensorLayer>().single()
+        shell.run("add conv from=net1/image")
+
+        assertEquals("Undid: Add conv layer from TensorLayer_1", shell.run("undo"))
+        assertEquals(listOf<NetworkModel>(image), network.allModels.toList())
+        assertTrue(image.outgoingTensorConnectors.isEmpty())
+
+        assertEquals("Redid: Add conv layer from TensorLayer_1", shell.run("redo"))
+        val convolution = network.getModels<ConvolutionConnector>().single()
+        assertEquals(listOf<Any>(convolution), image.outgoingTensorConnectors.toList())
+        assertEquals(listOf<Any>(convolution), (convolution.target as TensorLayer).incomingTensorConnectors.toList())
     }
 
     @Test

@@ -13,7 +13,6 @@ import org.simbrain.network.util.offsetNeuronCollections
 import org.simbrain.util.UserParameter
 import org.simbrain.util.Utils
 import org.simbrain.util.copy
-import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.propertyeditor.GuiEditable
 import org.simbrain.util.stats.ProbabilityDistribution
 import kotlin.math.pow
@@ -303,7 +302,7 @@ class SOMNetwork : Subnetwork, UnsupervisedNetwork {
     /**
      * Helper class for creating new SOM nets.
      */
-    class SOMCreator : EditableObject {
+    class SOMCreator : NetworkModelTemplate {
 
         @UserParameter(label = "Number of SOM neurons", order = 10)
         var numSom: Int = 20
@@ -314,5 +313,7 @@ class SOMNetwork : Subnetwork, UnsupervisedNetwork {
         fun create(): SOMNetwork {
             return SOMNetwork(numIn, numSom)
         }
+
+        override fun create(network: Network) = create()
     }
 }

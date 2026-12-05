@@ -557,15 +557,7 @@ class TensorNode(networkPanel: NetworkPanel, val tensorLayer: TensorLayer) : Scr
             contextMenu.addSeparator()
 
             // Add layers (Flow B)
-            contextMenu.add(networkPanel.createAction(name = "Add conv layer...") {
-                networkPanel.showAddConvLayerDialog(tensorLayer)
-            })
-            contextMenu.add(networkPanel.createAction(name = "Add pool layer...") {
-                networkPanel.showAddPoolLayerDialog(tensorLayer)
-            })
-            contextMenu.add(networkPanel.createAction(name = "Add flatten layer") {
-                networkPanel.addFlattenLayer(tensorLayer)
-            })
+            networkPanel.attachedModelActions(tensorLayer).forEach { contextMenu.add(it) }
             contextMenu.addSeparator()
 
             contextMenu.add(networkPanel.networkActions.createConvolutionalNeuralNetworkAction)

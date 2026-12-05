@@ -4,7 +4,13 @@ import kotlinx.coroutines.*
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.simbrain.network.NetworkComponent
+import org.simbrain.network.core.ConvLayerTemplate
+import org.simbrain.network.core.ConvolutionConnector
+import org.simbrain.network.core.FlattenConnector
 import org.simbrain.network.core.NetworkModel
+import org.simbrain.network.core.NeuronArray
+import org.simbrain.network.core.PoolingConnector
+import org.simbrain.network.core.PoolingType
 import org.simbrain.network.core.Neuron
 import org.simbrain.network.core.NeuronCollection
 import org.simbrain.network.core.Padding
@@ -13,7 +19,6 @@ import org.simbrain.network.core.TensorLayer
 import org.simbrain.network.core.TensorShape
 import org.simbrain.network.core.WeightMatrix
 import org.simbrain.network.core.networkModelTypes
-import org.simbrain.network.gui.ConvLayerTemplate
 import org.simbrain.network.gui.NetworkPanel
 import org.simbrain.network.gui.dialogs.NetworkPreferences
 import org.simbrain.network.smile.ClassifierNetwork
@@ -21,6 +26,7 @@ import org.simbrain.network.smile.SimbrainClassifier
 import org.simbrain.network.smile.classifiers.KNNClassifier
 import org.simbrain.network.smile.classifiers.SVMClassifier
 import org.simbrain.network.subnetworks.BackpropNetwork
+import org.simbrain.network.subnetworks.ConvolutionalNeuralNetwork
 import org.simbrain.network.subnetworks.FeedForward
 import org.simbrain.network.subnetworks.Hopfield
 import org.simbrain.network.updaterules.LinearRule
@@ -593,6 +599,215 @@ class CommandShellTest {
         val svm = classifierOf("add classifier classifierType.kernelType=linear classifierType.C=10") as SVMClassifier
         assertEquals(SVMClassifier.KernelType.Linear, svm.kernelType)
         assertEquals(10.0, svm.C)
+    }
+
+    @Test
+    fun `add cnn makes the whole pipeline of its preset for the input and outputs given`() {
+        val shell = shellWithNetwork()
+        shell.run("add cnn height=8 width=8 channels=3 outputs=4")
+        val small = shell.network().allModels.filterIsInstance<ConvolutionalNeuralNetwork>().single()
+        assertEquals(TensorShape(8, 8, 3), small.inputTensorLayer.shape)
+        assertEquals(
+            listOf(TensorShape(8, 8, 8), TensorShape(4, 4, 8), TensorShape(4, 4, 16), TensorShape(2, 2, 16)),
+            small.modelList.all.filterIsInstance<TensorLayer>().filterNot { it === small.inputTensorLayer }.map { it.shape }
+        )
+        assertEquals(listOf(64, 4), small.modelList.all.filterIsInstance<NeuronArray>().map { it.size })
+
+        shell.run("add cnn preset=lenet")
+        val lenet = shell.network().allModels.filterIsInstance<ConvolutionalNeuralNetwork>().first { it !== small }
+        assertEquals(listOf(400, 120, 84, 10), lenet.modelList.all.filterIsInstance<NeuronArray>().map { it.size })
+        assertEquals(
+            listOf("Input", "Conv1", "Pool2", "Conv3", "Pool4"),
+            lenet.modelList.all.filterIsInstance<TensorLayer>().map { it.label }
+        )
+    }
+
+    @Test
+    fun `add cnn with an input too small for its layers says which layer can't be made`() {
+        val shell = shellWithNetwork()
+        val before = shell.network().allModels.toSet()
+        assertTrue(shell.run("add cnn preset=lenet height=8 width=8").startsWith("Tensor layer 3 can't be made: "))
+        assertEquals(before, shell.network().allModels.toSet())
+        assertEquals("add cnn preset=LeNet ", shell.complete("add cnn preset=le").line)
+    }
+
+    @Test
+    fun `add from a tensor layer makes the layer it feeds and connects the two`() {
+        val shell = shellWithNetwork()
+        shell.run("add tensor height=8 width=8 channels=1 label=image")
+        val image = shell.network().getModels<TensorLayer>().single()
+        image.setLocation(100.0, 500.0)
+
+        assertEquals(
+            "Added TensorLayer_2 and ConvolutionConnector_1.",
+            shell.run("add conv from=net1/image numFilters=4 kernelSize=3 padding=valid label=features")
+        )
+        val features = shell.network().getModels<TensorLayer>().first { it.label == "features" }
+        assertEquals(TensorShape(6, 6, 4), features.shape)
+        assertEquals(100.0 to 100.0, features.locationX to features.locationY)
+        val convolution = shell.network().getModels<ConvolutionConnector>().single()
+        assertSame(image, convolution.source)
+        assertSame(features, convolution.target)
+
+        shell.run("add pool from=net1/features poolingType=average label=pooled")
+        val pooling = shell.network().getModels<PoolingConnector>().single()
+        assertEquals(PoolingType.AVERAGE, pooling.poolingType)
+        assertEquals(TensorShape(3, 3, 4), (pooling.target as TensorLayer).shape)
+
+        assertEquals("Added NeuronArray_1 and FlattenConnector_1.", shell.run("add flatten from=net1/pooled"))
+        assertEquals(36, shell.network().getModels<NeuronArray>().single().size)
+        assertSame(pooling.target, shell.network().getModels<FlattenConnector>().single().source)
+    }
+
+    @Test
+    fun `add array from an array makes one of the size given that the first feeds`() {
+        val shell = shellWithNetwork()
+        shell.run("add array 6")
+        shell.run("add array 4 from=net1/NeuronArray_1 label=out")
+        val (first, second) = shell.network().getModels<NeuronArray>().sortedBy { it.id }
+        assertEquals(4, second.size)
+        assertEquals("out", second.label)
+        val weights = shell.network().getModels<WeightMatrix>().single()
+        assertSame(first, weights.source)
+        assertSame(second, weights.target)
+
+        // Left to itself the new array is half the size of the one it comes from
+        shell.run("add array from=net1/out")
+        assertEquals(2, shell.network().getModels<NeuronArray>().first { it.id == "NeuronArray_3" }.size)
+    }
+
+    @Test
+    fun `add from a model that can't be started from is refused and leaves that model as it was`() {
+        val shell = shellWithNetwork()
+        shell.run("add tensor height=4 width=4 label=image")
+        shell.run("add array 6")
+        val image = shell.network().getModels<TensorLayer>().single()
+        val before = shell.network().allModels.toSet()
+
+        assertEquals("conv starts from a tensor layer: add conv from=<path>", shell.run("add conv"))
+        assertEquals(
+            "conv starts from a tensor layer, which NeuronArray_1 is not.", shell.run("add conv from=net1/NeuronArray_1")
+        )
+        assertEquals(
+            "hopfield does not start from another model. Those that do: conv, pool, flatten, array",
+            shell.run("add hopfield from=net1/image")
+        )
+        assertEquals(
+            "conv has no setting size. Settings, with their defaults: kernelSize=3 numFilters=8 stride=1 " +
+                "padding=\"Same (padded)\" activation=RELU. A label and other properties of the model itself can be given too.",
+            shell.run("add conv from=net1/image size=3")
+        )
+        assertEquals(
+            "flatten takes its settings by name, as in key=value. It has no settings, though a label and other " +
+                "properties of the model itself can be given.",
+            shell.run("add flatten 3 from=net1/image")
+        )
+        assertEquals(before, shell.network().allModels.toSet())
+        assertTrue(image.outgoingTensorConnectors.isEmpty())
+    }
+
+    @Test
+    fun `add completes from and then the settings for what it starts from`() {
+        val shell = shellWithNetwork()
+        shell.run("add tensor height=4 width=4 label=image")
+        shell.run("add array 6")
+        assertEquals("add conv from=", shell.complete("add conv ").line)
+        assertEquals("add conv from=net1/TensorLayer_1 ", shell.complete("add conv from=net1/Tens").line)
+        assertEquals(
+            listOf("kernelSize", "numFilters", "stride", "padding", "activation", "label"),
+            shell.complete("add conv from=net1/image ").options
+        )
+        assertEquals("add pool from=net1/image poolingType=AVERAGE ", shell.complete("add pool from=net1/image poolingType=a").line)
+        assertEquals("add flatten from=net1/image label=", shell.complete("add flatten from=net1/image ").line)
+        assertTrue("numNodes" in shell.complete("add array from=net1/NeuronArray_1 ").options)
+    }
+
+    @Test
+    fun `completion does not offer from and in together, or a model that can't be started from`() {
+        val shell = shellWithNetwork()
+        shell.run("add tensor height=4 width=4 label=image")
+        shell.run("add array 6")
+        fun unchanged(line: String) = assertEquals(line, shell.complete(line).line, line)
+        unchanged("add array 3 in=net1 ")
+        unchanged("add conv from=net1/TensorLayer_1 in=")
+        unchanged("add conv in=")
+        unchanged("add conv from=net1/NeuronA")
+        assertEquals("add array from=net1/NeuronArray_1 ", shell.complete("add array from=net1/NeuronA").line)
+        assertEquals("add array 3 in=net1 ", shell.complete("add array 3 in=ne").line)
+    }
+
+    @Test
+    fun `from is taken however its letters are cased`() {
+        val shell = shellWithNetwork()
+        shell.run("add tensor height=4 width=4 label=image")
+        assertEquals("Added TensorLayer_2 and ConvolutionConnector_1.", shell.run("add conv From=net1/image"))
+        assertEquals("add pool FROM=net1/image poolSize=", shell.complete("add pool FROM=net1/image poolS").line)
+    }
+
+    @Test
+    fun `the size of an array added from another is checked as it is for any array`() {
+        val shell = shellWithNetwork()
+        shell.run("add array 6")
+        val first = shell.network().getModels<NeuronArray>().single()
+        val before = shell.network().allModels.toSet()
+        assertEquals("Count must be a positive whole number: 0", shell.run("add array 0 from=net1/NeuronArray_1"))
+        assertEquals("Count must be a positive whole number: abc", shell.run("add array abc from=net1/NeuronArray_1"))
+        assertEquals("Expected a count.", shell.run("add array 3 4 from=net1/NeuronArray_1"))
+        assertEquals(
+            "Give the size of the array once, as a number or as numNodes=.",
+            shell.run("add array 3 numNodes=5 from=net1/NeuronArray_1")
+        )
+        assertEquals("A neuron array needs 1 or more nodes.", shell.run("add array numNodes=0 from=net1/NeuronArray_1"))
+        assertEquals(before, shell.network().allModels.toSet())
+        assertTrue(first.outgoingConnectors.isEmpty())
+    }
+
+    @Test
+    fun `a layer too large to make is refused and nothing is left hooked to the model it would start from`() {
+        val shell = shellWithNetwork()
+        shell.run("add tensor height=1 width=1 label=dot")
+        val dot = shell.network().getModels<TensorLayer>().single()
+        val before = shell.network().allModels.toSet()
+        assertEquals(
+            "A layer of that size is too large to make.",
+            shell.run("add conv from=net1/dot kernelSize=46341 numFilters=1")
+        )
+        // A count of weights that wraps around to nothing
+        assertEquals(
+            "A layer of that size is too large to make.",
+            shell.run("add conv from=net1/dot kernelSize=32768 numFilters=4")
+        )
+        assertTrue(dot.outgoingTensorConnectors.isEmpty())
+        assertEquals(before, shell.network().allModels.toSet())
+
+        // A layer with more values than an array holds
+        shell.run("add tensor height=28 width=28 label=image")
+        val image = shell.network().getModels<TensorLayer>().first { it.label == "image" }
+        assertEquals(
+            "A layer of that size is too large to make.",
+            shell.run("add conv from=net1/image numFilters=3000000")
+        )
+        assertTrue(image.outgoingTensorConnectors.isEmpty())
+    }
+
+    @Test
+    fun `a pooling layer can be added to a tensor layer one cell high`() {
+        val shell = shellWithNetwork()
+        shell.run("add tensor height=1 width=8 label=row")
+        assertEquals("Added TensorLayer_2 and PoolingConnector_1.", shell.run("add pool from=net1/row"))
+        val pooled = shell.network().getModels<TensorLayer>().first { it.id == "TensorLayer_2" }
+        assertEquals(TensorShape(1, 4, 1), pooled.shape)
+    }
+
+    @Test
+    fun `completion does not offer the size setting of an array whose size was given as a word`() {
+        val shell = shellWithNetwork()
+        shell.run("add array 6")
+        assertEquals(
+            "add array 3 from=net1/NeuronArray_1 label=",
+            shell.complete("add array 3 from=net1/NeuronArray_1 ").line
+        )
+        assertTrue("numNodes" in shell.complete("add array from=net1/NeuronArray_1 ").options)
     }
 
     @Test

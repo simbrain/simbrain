@@ -10,6 +10,12 @@ import org.simbrain.util.point
 
 class NetworkDialogsTest {
 
+    /** Add what [template] makes from [source], as the context menu of the source's node does. */
+    private suspend fun <S : NetworkModel> NetworkPanel.addFrom(
+        source: S,
+        template: AttachedModelTemplate<S>
+    ): List<NetworkModel> = addWithUndo(template.create(source), "Add from ${source.id}")
+
     @Test
     fun testUndoRedoFunctionality() = runBlocking {
         // Create a network, network component, and network panel
@@ -108,22 +114,22 @@ class NetworkDialogsTest {
         }
         network.addNetworkModel(sourceTensorLayer, usePlacementManager = false)
 
-        val (convTarget, _) = networkPanel.addConvLayer(
+        val convTarget = networkPanel.addFrom(
             sourceTensorLayer,
             ConvLayerTemplate().apply {
                 kernelSize = 3
                 stride = 1
                 numFilters = 2
             }
-        )
-        val (poolTarget, _) = networkPanel.addPoolLayer(
+        ).first() as TensorLayer
+        val poolTarget = networkPanel.addFrom(
             convTarget,
             PoolLayerTemplate().apply {
                 poolSize = 2
                 stride = 2
             }
-        )
-        networkPanel.addFlattenLayer(poolTarget)
+        ).first() as TensorLayer
+        networkPanel.addFrom(poolTarget, FlattenLayerTemplate())
 
         assertEquals(3, networkPanel.undoManager.undoStack.size)
         assertEquals(0, networkPanel.undoManager.redoStack.size)
@@ -178,10 +184,9 @@ class NetworkDialogsTest {
         }
         network.addNetworkModel(sourceArray, usePlacementManager = false)
 
-        val (targetArray, connector) = networkPanel.addNeuronArray(
-            sourceArray,
-            NeuronArray.CreationTemplate().apply { numNodes = 2 }
-        )
+        val added = networkPanel.addFrom(sourceArray, NeuronArray.CreationTemplate().apply { numNodes = 2 })
+        val targetArray = added[0] as NeuronArray
+        val connector = added[1] as WeightMatrix
         connector.setWeights(doubleArrayOf(1.0, 0.5, 0.0, 0.0, 0.0, 1.0))
 
         val targetId = targetArray.id
@@ -219,7 +224,7 @@ class NetworkDialogsTest {
         }
         network.addNetworkModel(sourceTensor, usePlacementManager = false)
 
-        networkPanel.addFlattenLayer(sourceTensor)
+        networkPanel.addFrom(sourceTensor, FlattenLayerTemplate())
         val targetArray = network.getModels<NeuronArray>().single()
         val connector = network.getModels<FlattenConnector>().single()
         val targetId = targetArray.id

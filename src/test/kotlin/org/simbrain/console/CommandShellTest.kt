@@ -446,6 +446,20 @@ class CommandShellTest {
     }
 
     @Test
+    fun `spaces around an equals sign are removed in the suggested form`() {
+        val shell = shellWithNetwork()
+        assertEquals("Did you mean: add neurons 3 in=net1", shell.run("add neurons 3 in = net1"))
+        assertEquals("Did you mean: set net1/Neuron_1 activation=1", shell.run("set net1/Neuron_1 activation= 1"))
+    }
+
+    @Test
+    fun `set changes a network's own properties`() {
+        val shell = shellWithNetwork()
+        shell.run("set net1 timeStep=0.5")
+        assertEquals(0.5, shell.network().timeStep)
+    }
+
+    @Test
     fun `add makes every kind of model that is created from a template`() {
         // A language model needs weights on the machine, and an array is added by its size
         for (type in networkModelTypes.filterNot { it.typeName in setOf("languagemodel", "array") }) {
@@ -973,6 +987,12 @@ class CommandShellTest {
     @Test
     fun `sim suggests open`() {
         assertEquals("Did you mean: open XOR force", shellWithNetwork().run("sim XOR force"))
+    }
+
+    @Test
+    fun `clear workspace suggests removing every component, unless a component has that name`() {
+        assertEquals("Did you mean: rm /* force", shellWithNetwork().run("clear workspace"))
+        assertEquals("Cleared 1 object(s).", shellWithNetwork("workspace").run("clear workspace"))
     }
 
     @Test

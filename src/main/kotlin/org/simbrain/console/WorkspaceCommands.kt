@@ -83,10 +83,14 @@ val workspaceCommands: CommandRegistry = commands {
     conditionCompleter = { args, prior, partial -> conditionCandidates(args, prior, partial) }
 
     corrections = listOf(
+        // in = net1 becomes in=net1
+        Correction("""(\s[\w.]+)(?:\s+=\s*|=\s+)(?=\S)""", "$1="),
         // add 10 neurons becomes add neurons 10
         Correction("""^add\s+(\d+)\s+(neurons?|collection)\b""", "add $2 $1"),
         // add neurons 10 to net1 becomes add neurons 10 in=net1
         Correction("""^(add\s+(?:neurons?|collection)\b.*?)\s+(?:to|into|in)\s+("[^"]*"|\S+)""", "$1 in=$2"),
+        // clear workspace becomes rm /* force, unless a component is named workspace
+        Correction("""^clear\s+workspace$""", "rm /* force"),
         // sim XOR becomes open XOR
         Correction("""^sim\b""", "open")
     )
@@ -241,6 +245,7 @@ val workspaceCommands: CommandRegistry = commands {
             Example("Double every activation in net1", "set net1/Neuron_* activation=activation*2"),
             Example("Give the neurons in net1 above 0.5 random activations between -1 and 1", "set net1/* activation=rand(-1,1) where type=Neuron and activation>0.5"),
             Example("Set two properties at once", "set net1/Neuron_1 activation=0.5 bias=0.1"),
+            Example("Set a property of the network itself, after seeing what it has", "show net1", "set net1 timeStep=0.5"),
             Example("Set the bias of the neurons in net1 whose activation is above 0.2", "set net1/* bias=0.8 where type=Neuron and activation>0.2"),
             Example("Do the same for every network in the workspace", "set ** bias=0.8 where type=Neuron and activation>0.2"),
             Example("Give each neuron in net1 a random bias between -1 and 1", "set net1/Neuron_* bias=rand(-1,1)"),

@@ -55,7 +55,7 @@ val coupledVehicle = newSim("coupling_vehicle") {
         A [Braitenberg vehicle](https://en.wikipedia.org/wiki/Braitenberg_vehicle) turns toward or away from a
         smell depending on how its sensors are wired to its motors. Usually that wiring is a small network. This
         vehicle has no network at all. Each sensor is coupled straight to a motor, and
-        [transforms](https://docs.simbrain.net/docs/workspace/couplings.html#transforms) on the couplings do
+        [transforms](https://docs.simbrain.net/docs/workspace/transforms.html) on the couplings do
         the work that neurons and weights would otherwise do.
 
         # Simulation Details

@@ -59,7 +59,7 @@ val arrayTransforms = newSim("coupling_array_transforms") {
 
         Many things in a workspace produce or take a whole array of numbers: a neuron group's activations, a row
         of a table, the readings of a sensor. Some
-        [transforms](https://docs.simbrain.net/docs/workspace/couplings.html#transforms) convert between an
+        [transforms](https://docs.simbrain.net/docs/workspace/transforms.html) convert between an
         array and a single number, so an array can drive one neuron, or one value can drive a whole group.
 
         Each dashed arrow is one coupling, labeled with its transform.

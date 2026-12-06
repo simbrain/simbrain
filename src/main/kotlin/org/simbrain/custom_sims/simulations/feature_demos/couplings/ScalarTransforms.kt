@@ -52,7 +52,7 @@ val scalarTransforms = newSim("coupling_scalar_transforms") {
 
         A [coupling](https://docs.simbrain.net/docs/workspace/couplings.html) passes a value from one place in
         the workspace to another. It can also change the value on the way, using
-        [transforms](https://docs.simbrain.net/docs/workspace/couplings.html#transforms).
+        [transforms](https://docs.simbrain.net/docs/workspace/transforms.html).
 
         Here `Input` is coupled to six neurons. Each dashed arrow is one coupling, labeled with its transform. The
         top three change the value. The bottom three are filters: they decide whether to deliver the value at all.

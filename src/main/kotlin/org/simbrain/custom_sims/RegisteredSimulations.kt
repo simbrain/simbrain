@@ -226,9 +226,9 @@ val simulations = dir("Simulations", alphabetical = true ) {
     }
 
     dir("Leabra") {
-        item("Point neuron", beta = true) { pointNeuronSim }
-        item("Layer inhibition", beta = true) { leabraInhibition }
-        item("Error-driven learning", beta = true) { errorDrivenLearning }
+        item("Point neuron") { pointNeuronSim }
+        item("Layer inhibition") { leabraInhibition }
+        item("Error-driven learning") { errorDrivenLearning }
         item("Working memory (1 stripe)", beta = true) { workingMemoryOneStripe }
         item("Learned gating", beta = true) { learnedGating }
         item("1-2-AX", beta = true) { oneTwoAx }

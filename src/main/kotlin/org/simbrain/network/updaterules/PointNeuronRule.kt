@@ -9,7 +9,6 @@ import org.simbrain.util.UserParameter
 import org.simbrain.util.clip
 import org.simbrain.util.propertyeditor.APETabOder
 import org.simbrain.util.propertyeditor.GuiEditable
-import org.simbrain.util.propertyeditor.HiddenTypeOption
 import org.simbrain.util.roundToString
 import org.simbrain.util.stats.ProbabilityDistribution
 import java.util.*
@@ -26,7 +25,6 @@ import kotlin.math.abs
  * should be the leak reversal.
  * 
  */
-@HiddenTypeOption
 @APETabOder( "Main", "Conductances")
 class PointNeuronRule : SpikingNeuronUpdateRule<PointNeuronScalarData, SpikingMatrixData>() {
 

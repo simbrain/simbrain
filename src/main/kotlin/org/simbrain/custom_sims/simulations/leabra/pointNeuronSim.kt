@@ -18,7 +18,6 @@ import org.simbrain.workspace.Workspace
 
 val pointNeuronSim = newSim("leabra_point_neuron") {
     workspace.clearWorkspace()
-    exposeTypes(PointNeuronRule::class)
 
     val networkComponent = addNetworkComponent("Point neuron")
     val network = networkComponent.network

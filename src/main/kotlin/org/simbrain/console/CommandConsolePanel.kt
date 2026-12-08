@@ -2,7 +2,8 @@
  * A terminal for a [CommandShell]: one scrolling text pane holding the transcript, then the prompt, then what is being
  * typed. Everything before the input is read-only, and output from a command that finishes later is inserted above the
  * prompt, so it never lands in the middle of what is being typed. Commands run off the event thread. Lines pasted
- * together run one after another until one fails, and the rest are then listed instead of run.
+ * together run one after another until one fails, and the rest are then listed instead of run. Lines entered go into a
+ * [CommandHistory], which the up arrow steps back through and Ctrl+R searches.
  */
 package org.simbrain.console
 
@@ -44,6 +45,7 @@ import javax.swing.event.AncestorEvent
 import javax.swing.event.AncestorListener
 import javax.swing.text.AbstractDocument
 import javax.swing.text.AttributeSet
+import javax.swing.text.DefaultEditorKit
 import javax.swing.text.DocumentFilter
 import javax.swing.text.SimpleAttributeSet
 import javax.swing.text.StyleConstants
@@ -78,11 +80,13 @@ internal fun notRunText(lines: List<String>): String {
 /**
  * @param relayToTerminal for a panel in a Console window, which closes when the workspace is replaced: where to send
  * commands that replace the workspace
+ * @param history the lines entered, which by default are kept for this panel only and not saved
  */
 class CommandConsolePanel(
     workspace: Workspace,
     desktop: SimbrainDesktop? = null,
-    relayToTerminal: ((String) -> Unit)? = null
+    relayToTerminal: ((String) -> Unit)? = null,
+    private val history: CommandHistory = CommandHistory()
 ) : JPanel(BorderLayout()) {
 
     private val shell = CommandShell(workspace, desktop).apply {
@@ -123,9 +127,14 @@ class CommandConsolePanel(
     /** True while the panel itself is changing the document, which the read-only protection does not apply to. */
     private var editing = false
 
-    private val history = mutableListOf<String>()
+    /** Where the up and down arrows are in the history, or null when at the line being typed. */
+    private var historyIndex: Int? = null
 
-    private var historyIndex = 0
+    /** What was being typed when the arrows left it for the history, which going back down past the newest restores. */
+    private var draft = ""
+
+    /** The Ctrl+R search under way, if there is one. */
+    private var search: HistorySearch? = null
 
     init {
         add(JScrollPane(textPane).apply { border = BorderFactory.createEmptyBorder() }, BorderLayout.CENTER)
@@ -141,12 +150,27 @@ class CommandConsolePanel(
         bindKey("UP", "console-previous") { moveThroughHistory(-1) }
         bindKey("DOWN", "console-next") { moveThroughHistory(1) }
         bindKey("TAB", "console-complete") { completeInput() }
-        bindKey("ESCAPE", "console-cancel") { cancelRunning() }
+        bindKey("ESCAPE", "console-cancel") { if (search != null) endSearch(keepMatch = false) else cancelRunning() }
         bindKey("ctrl C", "console-interrupt") { interrupt() }
+        bindKey("ctrl R", "console-search") { searchHistory() }
+        val deletePrevious = textPane.actionMap.get(DefaultEditorKit.deletePrevCharAction)
+        bindKey("BACK_SPACE", "console-backspace") {
+            val current = search
+            if (current == null) {
+                deletePrevious.actionPerformed(ActionEvent(textPane, ActionEvent.ACTION_PERFORMED, ""))
+            } else {
+                setSearchQuery(current.query.dropLast(1))
+            }
+        }
         bindKey("HOME", "console-home") { textPane.caretPosition = inputStart }
         bindKey("meta LEFT", "console-home") { textPane.caretPosition = inputStart }
         bindKey("ctrl U", "console-delete-to-start") { deleteToInputStart() }
         if (Utils.isMacOSX()) bindKey("meta BACK_SPACE", "console-delete-to-start") { deleteToInputStart() }
+
+        // Moving the caret off the end of the line a search found takes that line as the input, to be edited
+        textPane.addCaretListener { event ->
+            if (!editing && event.dot != document.length) acceptSearchLater()
+        }
 
         textPane.addAncestorListener(object : AncestorListener {
             override fun ancestorAdded(event: AncestorEvent) {
@@ -191,12 +215,19 @@ class CommandConsolePanel(
         }
     }
 
-    /** Copy if text is selected, as Ctrl+C does on Windows, otherwise cancel what is running or discard the input. */
+    /**
+     * Copy if text is selected, as Ctrl+C does on Windows, otherwise leave a history search, cancel what is running or
+     * discard the input.
+     */
     private fun interrupt() {
         when {
             !textPane.selectedText.isNullOrEmpty() -> textPane.copy()
+            search != null -> endSearch(keepMatch = false)
             runningJob != null -> cancelRunning()
-            else -> replaceInput("")
+            else -> {
+                replaceInput("")
+                historyIndex = null
+            }
         }
     }
 
@@ -277,10 +308,11 @@ class CommandConsolePanel(
     }
 
     private fun enterLine() {
+        endSearch(keepMatch = true)
         val line = currentInput()
         replaceInput("")
-        if (line.isNotBlank() && history.lastOrNull() != line) history += line
-        historyIndex = history.size
+        history.add(line)
+        historyIndex = null
         submit(line)
     }
 
@@ -295,19 +327,90 @@ class CommandConsolePanel(
     }
 
     private fun moveThroughHistory(step: Int) {
-        historyIndex = (historyIndex + step).coerceIn(0, history.size)
-        replaceInput(history.getOrElse(historyIndex) { "" })
+        if (search != null) return stepSearch(step)
+        if (historyIndex == null) draft = currentInput()
+        val index = ((historyIndex ?: history.size) + step).coerceIn(0, history.size)
+        historyIndex = index.takeIf { it < history.size }
+        replaceInput(history.getOrNull(index) ?: draft)
+    }
+
+    /** Start a search back through the history, or go to the next older match of the one under way. */
+    private fun searchHistory() {
+        if (search != null) return stepSearch(-1)
+        textPane.caretPosition = document.length
+        search = HistorySearch(currentInput())
+        showSearch()
+    }
+
+    /** Go to the next match that reads differently from the one shown: an older one, or a newer one if [step] is 1. */
+    private fun stepSearch(step: Int) {
+        val current = search ?: return
+        val shown = current.match?.let(history::getOrNull)
+        val found = history.search(current.query, (current.match ?: history.size) + step, step, except = shown)
+        if (found != null) current.match = found
+        current.failed = found == null
+        showSearch()
+    }
+
+    /** A longer query keeps the match shown if it still fits, and a shorter one starts again from the newest line. */
+    private fun setSearchQuery(query: String) {
+        val current = search ?: return
+        val from = if (query.startsWith(current.query)) current.match ?: (history.size - 1) else history.size - 1
+        val found = if (query.isEmpty()) null else history.search(query, from)
+        current.query = query
+        if (found != null || query.isEmpty()) current.match = found
+        current.failed = found == null && query.isNotEmpty()
+        showSearch()
+    }
+
+    private fun showSearch() {
+        val current = search ?: return
+        refreshPrompt()
+        replaceInput(current.match?.let(history::getOrNull) ?: current.savedInput)
+    }
+
+    /** Leave a search, with the line it found as the input, or what was typed before it if [keepMatch] is false. */
+    private fun endSearch(keepMatch: Boolean) {
+        val current = search ?: return
+        search = null
+        refreshPrompt()
+        val match = current.match
+        if (!keepMatch) {
+            replaceInput(current.savedInput)
+        } else if (match != null) {
+            historyIndex = match
+            draft = current.savedInput
+        }
+    }
+
+    /**
+     * Take the line a search found as the input, once the caret move or edit that calls for it is over. The document
+     * can't be changed in the middle of either.
+     */
+    private fun acceptSearchLater() {
+        if (search != null) SwingUtilities.invokeLater { endSearch(keepMatch = true) }
+    }
+
+    /** The shell's prompt, or during a history search, what is being searched for. */
+    private fun promptText(): String {
+        val current = search ?: return shell.prompt
+        return "(${if (current.failed) "failed " else ""}reverse-i-search)'${current.query}': "
     }
 
     private fun completeInput() {
+        if (search != null) return endSearch(keepMatch = true)
         val completion = shell.complete(currentInput())
         replaceInput(completion.line)
         if (completion.options.isNotEmpty()) insertOutput(completion.options.joinToString("  ") { quoted(it) })
     }
 
-    /** Multiple lines run one after another, as in a terminal, and text after the last line break stays as input. */
+    /**
+     * Multiple lines run one after another, as in a terminal, and text after the last line break stays as input. They
+     * end a history search without taking the line it found, so that only what was pasted runs.
+     */
     internal fun pasteText(text: String) {
         val lines = text.lines()
+        if (lines.size > 1) endSearch(keepMatch = false)
         if (lines.size == 1) {
             if (textPane.caretPosition < inputStart) textPane.caretPosition = document.length
             textPane.replaceSelection(text)
@@ -315,6 +418,8 @@ class CommandConsolePanel(
         }
         val complete = (listOf(currentInput() + lines.first()) + lines.subList(1, lines.size - 1)).filter { it.isNotBlank() }
         replaceInput(lines.last())
+        complete.forEach(history::add)
+        historyIndex = null
         val batch = Batch(complete)
         complete.forEachIndexed { index, line -> submit(QueuedLine(line, batch, index)) }
     }
@@ -383,7 +488,7 @@ class CommandConsolePanel(
     }
 
     private fun refreshPrompt() {
-        val prompt = shell.prompt
+        val prompt = promptText()
         if (document.getText(promptStart, inputStart - promptStart) == prompt) return
         keepingCaretInInput {
             edit { document.replace(promptStart, inputStart - promptStart, prompt, plain) }
@@ -391,11 +496,14 @@ class CommandConsolePanel(
         }
     }
 
-    /** Runs a change to the text above the input, then puts the caret back if it was in the input. */
+    /** Runs a change to the text above the input, then puts the caret and any selection back if they were in the input. */
     private inline fun keepingCaretInInput(change: () -> Unit) {
-        val caretInInput = textPane.caretPosition - inputStart
+        val caretInInput = textPane.caret.dot - inputStart
+        val markInInput = textPane.caret.mark - inputStart
         change()
-        if (caretInInput >= 0) textPane.caretPosition = inputStart + caretInInput
+        if (caretInInput < 0) return
+        textPane.caretPosition = inputStart + if (markInInput >= 0) markInInput else caretInInput
+        if (markInInput >= 0) textPane.moveCaretPosition(inputStart + caretInInput)
     }
 
     private fun trimTranscript() {
@@ -422,6 +530,19 @@ class CommandConsolePanel(
         }
     }
 
+    /**
+     * @param savedInput what was being typed when the search began
+     */
+    private class HistorySearch(val savedInput: String) {
+        var query = ""
+
+        /** The index in the history of the line shown, or null before anything has matched. */
+        var match: Int? = null
+
+        /** True when nothing further matches, and the line shown is the last that did. */
+        var failed = false
+    }
+
     /** Lines pasted together. Once one of them fails, those after it are not run. */
     private class Batch(val lines: List<String>) {
         @Volatile
@@ -444,13 +565,22 @@ class CommandConsolePanel(
             caretColor = foreground
         }
 
+        /** What is typed during a history search adds to what is searched for. */
+        override fun replaceSelection(content: String?) {
+            val current = search
+            if (current == null) super.replaceSelection(content) else setSearchQuery(current.query + content.orEmpty())
+        }
+
         override fun paste() {
             val text = runCatching { toolkit.systemClipboard.getData(DataFlavor.stringFlavor) as String }.getOrNull()
             if (text != null) pasteText(text)
         }
     }
 
-    /** Protects what is above the input. Typing with the caret up there goes to the end of the input instead. */
+    /**
+     * Protects what is above the input. Typing with the caret up there goes to the end of the input instead. An edit to
+     * the line a history search found takes that line as the input.
+     */
     private inner class InputFilter : DocumentFilter() {
 
         override fun insertString(fb: FilterBypass, offset: Int, text: String?, attrs: AttributeSet?) =
@@ -458,6 +588,7 @@ class CommandConsolePanel(
 
         override fun remove(fb: FilterBypass, offset: Int, length: Int) {
             if (editing || offset >= inputStart) super.remove(fb, offset, length)
+            if (!editing) acceptSearchLater()
         }
 
         override fun replace(fb: FilterBypass, offset: Int, length: Int, text: String?, attrs: AttributeSet?) {
@@ -469,6 +600,7 @@ class CommandConsolePanel(
                     textPane.caretPosition = document.length
                 }
             }
+            if (!editing) acceptSearchLater()
         }
     }
 }

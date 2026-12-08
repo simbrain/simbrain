@@ -13,15 +13,19 @@ import org.simbrain.network.NetworkComponent
 import org.simbrain.workspace.Workspace
 import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.DataFlavor
+import java.io.File
 import javax.swing.SwingUtilities
 import javax.swing.TransferHandler
 import javax.swing.text.StyleConstants
 
 class CommandConsolePanelTest {
 
-    private fun panel(workspace: Workspace = Workspace().apply { addWorkspaceComponent(NetworkComponent("net1")) }): CommandConsolePanel {
+    private fun panel(
+        workspace: Workspace = Workspace().apply { addWorkspaceComponent(NetworkComponent("net1")) },
+        history: CommandHistory = CommandHistory()
+    ): CommandConsolePanel {
         lateinit var panel: CommandConsolePanel
-        SwingUtilities.invokeAndWait { panel = CommandConsolePanel(workspace) }
+        SwingUtilities.invokeAndWait { panel = CommandConsolePanel(workspace, history = history) }
         return panel
     }
 
@@ -142,6 +146,192 @@ class CommandConsolePanelTest {
         panel.press("console-next")
         panel.press("console-next")
         assertTrue(panel.text.endsWith("> "), panel.text)
+    }
+
+    @Test
+    fun `lines entered are recalled by a later panel with the same history file`() {
+        val file = File.createTempFile("command_history", ".txt").apply { deleteOnExit() }
+        val first = panel(history = CommandHistory(file))
+        first.enter("ls", "net1\n")
+        first.enter("help ls", "List contents")
+        val later = panel(history = CommandHistory(file))
+        later.press("console-previous")
+        later.press("console-previous")
+        assertTrue(later.text.endsWith("> ls"), later.text)
+    }
+
+    @Test
+    fun `ctrl r shows the newest line containing what is typed, and again shows an older one`() {
+        val panel = panel()
+        panel.enter("ls", "net1\n")
+        panel.enter("ls net1", "(empty)")
+        panel.enter("help ls", "List contents")
+        panel.press("console-search")
+        panel.type("NET")
+        assertTrue(panel.text.endsWith("(reverse-i-search)'NET': ls net1"), panel.text)
+        panel.press("console-backspace")
+        panel.press("console-backspace")
+        panel.press("console-backspace")
+        panel.type("ls")
+        assertTrue(panel.text.endsWith("(reverse-i-search)'ls': help ls"), panel.text)
+        panel.press("console-search")
+        assertTrue(panel.text.endsWith("(reverse-i-search)'ls': ls net1"), panel.text)
+        panel.press("console-search")
+        assertTrue(panel.text.endsWith("(reverse-i-search)'ls': ls"), panel.text)
+        panel.press("console-next")
+        assertTrue(panel.text.endsWith("(reverse-i-search)'ls': ls net1"), panel.text)
+    }
+
+    @Test
+    fun `a search with nothing further to find says so and keeps the line shown`() {
+        val panel = panel()
+        panel.enter("ls", "net1\n")
+        panel.press("console-search")
+        panel.type("l")
+        panel.type("x")
+        assertTrue(panel.text.endsWith("(failed reverse-i-search)'lx': ls"), panel.text)
+        panel.press("console-backspace")
+        assertTrue(panel.text.endsWith("(reverse-i-search)'l': ls"), panel.text)
+        panel.press("console-search")
+        assertTrue(panel.text.endsWith("(failed reverse-i-search)'l': ls"), panel.text)
+    }
+
+    @Test
+    fun `enter runs the line a search found`() {
+        val panel = panel()
+        panel.enter("ls net1", "(empty)")
+        panel.enter("ls", "net1\n")
+        panel.press("console-search")
+        panel.type("net")
+        panel.press("console-enter")
+        panel.awaitText("> ls\nnet1\n> ls net1\n(empty)\n> ")
+    }
+
+    @Test
+    fun `escape and ctrl c leave a search with what was being typed`() {
+        val panel = panel()
+        panel.enter("ls", "net1\n")
+        panel.type("add neu")
+        panel.press("console-search")
+        panel.type("ls")
+        assertTrue(panel.text.endsWith("(reverse-i-search)'ls': ls"), panel.text)
+        panel.press("console-cancel")
+        assertTrue(panel.text.endsWith("\n> add neu"), panel.text)
+        panel.press("console-search")
+        panel.type("ls")
+        panel.press("console-interrupt")
+        assertTrue(panel.text.endsWith("\n> add neu"), panel.text)
+        panel.type("rons")
+        assertTrue(panel.text.endsWith("\n> add neurons"), panel.text)
+    }
+
+    @Test
+    fun `moving the caret or pressing tab takes the line a search found as the input`() {
+        val panel = panel()
+        panel.enter("ls", "net1\n")
+        panel.enter("help ls", "List contents")
+        panel.press("console-search")
+        panel.type("hel")
+        panel.press("console-home")
+        assertTrue(panel.text.endsWith("\n> help ls"), panel.text)
+        panel.type("x")
+        assertTrue(panel.text.endsWith("\n> xhelp ls"), panel.text)
+        panel.press("console-interrupt")
+        panel.press("console-search")
+        panel.type("hel")
+        panel.press("console-complete")
+        assertTrue(panel.text.endsWith("\n> help ls"), panel.text)
+        panel.press("console-previous")
+        assertTrue(panel.text.endsWith("\n> ls"), panel.text)
+    }
+
+    @Test
+    fun `output arriving during a search leaves the search in place`() {
+        val panel = panel()
+        panel.enter("ls", "net1\n")
+        panel.press("console-search")
+        panel.type("l")
+        onEdt { panel.insertOutput("late output") }
+        assertTrue(panel.text.endsWith("late output\n(reverse-i-search)'l': ls"), panel.text)
+        panel.type("s")
+        assertTrue(panel.text.endsWith("(reverse-i-search)'ls': ls"), panel.text)
+    }
+
+    @Test
+    fun `lines pasted during a search run as pasted, without the line the search found`() {
+        val panel = panel()
+        panel.enter("help ls", "List contents")
+        panel.press("console-search")
+        panel.type("hel")
+        onEdt { panel.pasteText("ls net1\n") }
+        panel.awaitText("> ls net1\n(empty)\n> ")
+        assertFalse("help lsls" in panel.text, panel.text)
+    }
+
+    @Test
+    fun `editing the line a search found takes it as the input`() {
+        val panel = panel()
+        panel.enter("help ls", "List contents")
+        panel.press("console-search")
+        panel.type("hel")
+        onEdt { panel.textPane.document.remove(panel.textPane.document.length - 1, 1) }
+        assertTrue(panel.text.endsWith("\n> help l"), panel.text)
+        panel.type("s")
+        assertTrue(panel.text.endsWith("\n> help ls"), panel.text)
+    }
+
+    @Test
+    fun `selecting part of the line a search found keeps the selection`() {
+        val panel = panel()
+        panel.enter("help ls", "List contents")
+        panel.press("console-search")
+        panel.type("hel")
+        onEdt { panel.textPane.moveCaretPosition(panel.textPane.document.length - 2) }
+        assertTrue(panel.text.endsWith("\n> help ls"), panel.text)
+        assertEquals("ls", onEdt { panel.textPane.selectedText })
+    }
+
+    @Test
+    fun `pasted lines that ran are in the history`() {
+        val panel = panel()
+        onEdt { panel.pasteText("ls\nls net1\n") }
+        panel.awaitText("> ls net1\n(empty)")
+        panel.press("console-previous")
+        assertTrue(panel.text.endsWith("\n> ls net1"), panel.text)
+        panel.press("console-previous")
+        assertTrue(panel.text.endsWith("\n> ls"), panel.text)
+    }
+
+    @Test
+    fun `coming back down from the history restores what was being typed`() {
+        val panel = panel()
+        panel.enter("ls", "net1\n")
+        panel.type("add neu")
+        panel.press("console-previous")
+        assertTrue(panel.text.endsWith("\n> ls"), panel.text)
+        panel.press("console-next")
+        assertTrue(panel.text.endsWith("\n> add neu"), panel.text)
+    }
+
+    @Test
+    fun `up after ctrl c clears the input starts from the newest line`() {
+        val panel = panel()
+        panel.enter("ls", "net1\n")
+        panel.enter("help ls", "List contents")
+        panel.press("console-previous")
+        panel.press("console-previous")
+        panel.press("console-interrupt")
+        assertTrue(panel.text.endsWith("\n> "), panel.text)
+        panel.press("console-previous")
+        assertTrue(panel.text.endsWith("\n> help ls"), panel.text)
+    }
+
+    @Test
+    fun `backspace outside a search deletes the character before the caret`() {
+        val panel = panel()
+        panel.type("lss")
+        panel.press("console-backspace")
+        assertTrue(panel.text.endsWith("> ls"), panel.text)
     }
 
     @Test

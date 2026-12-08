@@ -10,6 +10,7 @@ import net.miginfocom.swing.MigLayout
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea
 import org.pmw.tinylog.Logger
 import org.simbrain.console.CommandConsolePanel
+import org.simbrain.console.savedCommandHistory
 import org.simbrain.custom_sims.simulations
 import org.simbrain.docviewer.DocViewerViewPanel
 import org.simbrain.util.*
@@ -220,7 +221,7 @@ object SimbrainDesktop {
         onboardingManager.showPopup(config)
     }
 
-    private val terminalPanel = CommandConsolePanel(workspace, this)
+    private val terminalPanel = CommandConsolePanel(workspace, this, history = savedCommandHistory)
 
     val bottomDockSplitter = SimbrainDesktopDock(
         mainComponent = sideDockSplitter,

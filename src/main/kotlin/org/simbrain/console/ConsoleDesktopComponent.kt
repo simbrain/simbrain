@@ -14,7 +14,12 @@ import javax.swing.JMenuBar
 class ConsoleDesktopComponent(frame: GenericFrame, component: ConsoleComponent) :
     DesktopComponent<ConsoleComponent>(frame, component) {
 
-    private val consolePanel = CommandConsolePanel(component.workspace, SimbrainDesktop, relayToTerminal = SimbrainDesktop::runInTerminal)
+    private val consolePanel = CommandConsolePanel(
+        component.workspace,
+        SimbrainDesktop,
+        relayToTerminal = SimbrainDesktop::runInTerminal,
+        history = savedCommandHistory
+    )
 
     override fun onClosed() {
         consolePanel.close()

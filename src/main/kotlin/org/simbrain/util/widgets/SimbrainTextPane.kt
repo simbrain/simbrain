@@ -4,7 +4,8 @@
  * render characters outside the basic multilingual plane (emoji become placeholder boxes),
  * reorder right-to-left scripts, or compose combining marks, all of which language models emit.
  * Provides the editing chrome RSTA supplied out of the box — undo/redo with keyboard bindings,
- * a cut/copy/paste context menu, and a find/replace dialog ([PlainFindReplaceDialog]) — plus
+ * a cut/copy/paste context menu, a find/replace dialog ([PlainFindReplaceDialog]), and on macOS
+ * Cmd+Backspace to delete to the start of the line — plus
  * wrap-anywhere line breaking so long unbroken model output never clips under a
  * never-horizontal scroll pane. Styling sweeps (e.g. role coloring) should run inside
  * [withUndoSuspended] so they never enter the undo history.
@@ -14,7 +15,9 @@ package org.simbrain.util.widgets
 import org.simbrain.util.CmdOrCtrl
 import org.simbrain.util.KeyCombination
 import org.simbrain.util.Shift
+import org.simbrain.util.Utils
 import org.simbrain.util.put
+import java.awt.event.KeyEvent
 import javax.swing.*
 import javax.swing.event.PopupMenuEvent
 import javax.swing.event.PopupMenuListener
@@ -56,7 +59,33 @@ class SimbrainTextPane : JTextPane() {
         bindWhenFocused(CmdOrCtrl + Shift + 'Z', "simbrain-redo", redo)
         bindWhenFocused(CmdOrCtrl + 'Y', "simbrain-redo-y", redo)
         bindWhenFocused(CmdOrCtrl + 'F', "simbrain-find") { showFindReplaceDialog() }
+        if (Utils.isMacOSX()) {
+            bindWhenFocused(CmdOrCtrl + KeyEvent.VK_BACK_SPACE, "simbrain-delete-to-line-start") {
+                deleteToLineStart()
+            }
+        }
         componentPopupMenu = buildPopupMenu()
+    }
+
+    /**
+     * The macOS Cmd+Backspace behavior: deletes from the caret back to the start of its line as
+     * displayed, so a wrapped paragraph loses one row at a time. At the start of a row it deletes
+     * the character before, joining the line to the one above.
+     */
+    private fun deleteToLineStart() {
+        if (!isEditable) return
+        if (selectionStart != selectionEnd) {
+            replaceSelection("")
+            return
+        }
+        val caret = caretPosition
+        val rowStart = try {
+            Utilities.getRowStart(this, caret)
+        } catch (e: BadLocationException) {
+            return
+        }
+        val start = if (rowStart < caret) rowStart else caret - 1
+        if (start >= 0) document.remove(start, caret - start)
     }
 
     /**

@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.simbrain.util.Theme
+import org.simbrain.util.Utils
 import org.simbrain.util.swingDispatcher
 import org.simbrain.util.swingInvokeLater
 import org.simbrain.workspace.Workspace
@@ -144,6 +145,8 @@ class CommandConsolePanel(
         bindKey("ctrl C", "console-interrupt") { interrupt() }
         bindKey("HOME", "console-home") { textPane.caretPosition = inputStart }
         bindKey("meta LEFT", "console-home") { textPane.caretPosition = inputStart }
+        bindKey("ctrl U", "console-delete-to-start") { deleteToInputStart() }
+        if (Utils.isMacOSX()) bindKey("meta BACK_SPACE", "console-delete-to-start") { deleteToInputStart() }
 
         textPane.addAncestorListener(object : AncestorListener {
             override fun ancestorAdded(event: AncestorEvent) {
@@ -279,6 +282,16 @@ class CommandConsolePanel(
         if (line.isNotBlank() && history.lastOrNull() != line) history += line
         historyIndex = history.size
         submit(line)
+    }
+
+    /** Ctrl+U in a shell: deletes the input before the caret, or the selection if there is one. */
+    private fun deleteToInputStart() {
+        if (textPane.selectionStart != textPane.selectionEnd) {
+            textPane.replaceSelection("")
+            return
+        }
+        val caret = textPane.caretPosition
+        if (caret > inputStart) document.remove(inputStart, caret - inputStart)
     }
 
     private fun moveThroughHistory(step: Int) {

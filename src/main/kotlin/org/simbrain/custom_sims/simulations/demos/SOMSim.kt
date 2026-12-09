@@ -147,8 +147,9 @@ val SOMSim = newSim {
 
         The learning rate (starting at `0.3`) and the neighborhood size (starting at `200` pixels, which covers
         most of the map) shrink with every training step, shown as `Learning rate` and `N-size` below the network.
-        Early training, with a wide neighborhood, lays out the broad regions. Later training, with a narrow
-        neighborhood, gives similar animals neurons of their own.
+        These are the two phases Kohonen recommends ([Kohonen, 1990](https://doi.org/10.1109/5.58325)). Early
+        training, the ordering phase, has a wide neighborhood and lays out the broad regions. Later training, the
+        convergence phase, has a narrow neighborhood and gives similar animals neurons of their own.
 
         Each SOM neuron is labeled with the animals it currently wins. After every training step, each animal is
         checked against the current weights, so the labels move as the map organizes. `Owl` and `Hawk` have
@@ -202,6 +203,8 @@ val SOMSim = newSim {
         # References
 
         Kohonen, T. (1982). [_Self-organized formation of topologically correct feature maps_](https://doi.org/10.1007/BF00337288). _Biological Cybernetics_, _43_(1), 59-69.
+
+        Kohonen, T. (1990). [_The self-organizing map_](https://doi.org/10.1109/5.58325). _Proceedings of the IEEE_, _78_(9), 1464-1480.
 
         Ritter, H., & Kohonen, T. (1989). [_Self-organizing semantic maps_](https://doi.org/10.1007/BF00203171). _Biological Cybernetics_, _61_(4), 241-254.
 

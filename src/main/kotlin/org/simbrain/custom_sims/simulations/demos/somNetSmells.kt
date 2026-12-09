@@ -239,10 +239,11 @@ val somNetSmells = newSim {
         Each update, the winning neuron and every neuron within the neighborhood move their weights
         toward the current smell. The learning rate (starting at `0.06`) and the neighborhood size
         (starting at `158` pixels) both shrink as the network trains, shown as `Learning rate` and
-        `N-size` below the network. The neighborhood shrinks to just the winning neuron by about
-        update `2000`. After that each neuron learns only from the smells it wins, which fine-tunes
-        the map and spreads similar objects over neighboring neurons while the learning rate keeps
-        falling.
+        `N-size` below the network. This schedule follows the two phases Kohonen recommends
+        ([Kohonen, 1990](https://doi.org/10.1109/5.58325)). In the ordering phase, the neighborhood
+        shrinks from most of the map to just the winning neuron, by about update `2000`. In the
+        convergence phase, each neuron learns only from the smells it wins, which fine-tunes the map
+        and spreads similar objects over neighboring neurons while the learning rate keeps falling.
 
         The overall layout is decided early, while the learning rate is high and the neighborhood
         still covers most of the map. If the mouse stays at one object during that time, the whole
@@ -348,6 +349,12 @@ val somNetSmells = newSim {
         # References
 
         Kohonen, T. (1982). [_Self-organized formation of topologically correct feature maps_](https://doi.org/10.1007/BF00337288). _Biological Cybernetics_, _43_(1), 59-69.
+
+        Kohonen, T. (1990). [_The self-organizing map_](https://doi.org/10.1109/5.58325). _Proceedings of the IEEE_, _78_(9), 1464-1480.
+
+        Kohonen, T. (2001). [_Self-organizing maps_](https://doi.org/10.1007/978-3-642-56927-2) (3rd ed.). Springer.
+
+        Kohonen, T., Hynninen, J., Kangas, J., & Laaksonen, J. (1996). _SOM\_PAK: The self-organizing map program package_ (Report A31). Helsinki University of Technology. The [program documentation](https://www.cs.cmu.edu/Groups/AI/areas/neural/systems/som_lvq/som_pak/som_doc.txt) walks through a two-phase training run.
 
         # Credits
 

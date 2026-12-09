@@ -153,7 +153,8 @@ public class OverwritableHistogramDataset extends AbstractIntervalXYDataset impl
                 if (index < values.length) {
                     endVal = startVal + binWidth;
                     bin = new HistogramBin(startVal, endVal);
-                    while (index < values.length && values[index] <= endVal) {
+                    // The last bin takes everything left, since summed bin widths can fall just short of the maximum
+                    while (index < values.length && (values[index] <= endVal || i == bins - 1)) {
                         bin.incrementCount();
                         index++;
                     }

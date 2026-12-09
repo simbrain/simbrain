@@ -43,7 +43,7 @@ class ContinuousSigmoidalRule() : AbstractSigmoidalRule<ContinuousSigmoidalData,
      * activation. If **timeConstant * leakConstant == network time-step**
      * (or vice versa), behavior is equivalent to discrete sigmoid.
      */
-    @UserParameter(label = "Leak constant", description = "An option to add noise.", increment = .1, order = 2)
+    @UserParameter(label = "Leak constant", description = "How strongly the activation is pulled back toward its resting value.", increment = .1, order = 2)
     var leakConstant: Double = 1.0
 
     /**

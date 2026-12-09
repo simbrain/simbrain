@@ -228,7 +228,7 @@ class RestrictedBoltzmannMachine : Subnetwork, UnsupervisedNetwork {
         @UserParameter(label = "Number of visible inputs", order = 10)
         var numVisible: Int = 25
 
-        @UserParameter(label = "Number of hidden units neurons", order = 20)
+        @UserParameter(label = "Number of hidden units", order = 20)
         var numHidden: Int = 20
 
         fun create(): RestrictedBoltzmannMachine {

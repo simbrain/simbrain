@@ -313,7 +313,7 @@ val actorCritic = newSim {
 
     The simulation uses the [actor critic](https://en.wikipedia.org/wiki/Actor-critic_algorithm) algorithm. The algorithm is biologically realistic, modeling how dopamine is used to predict reward.
     
-    `Sensor` nodes represent a flattened [sensor grid](https://docs.simbrain.net/docs/worlds/odorworld.html#grid-sensor) which is modeled on place cells in the brain. As the simulation runs notice that the agent's current location is reflected in these.
+    `Sensor` nodes represent a flattened [sensor grid](https://docs.simbrain.net/docs/worlds/sensorseffectors.html#grid-sensor) which is modeled on place cells in the brain. As the simulation runs notice that the agent's current location is reflected in these.
      
     `Outputs` are a simple motor system (the "actor" in "actor critic") that is based on a [winner take all](https://docs.simbrain.net/docs/network/neurongroups/wta.html) algorithm.
     

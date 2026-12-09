@@ -22,6 +22,11 @@ import kotlin.math.sqrt
  * A Self-Organizing Map network with an input layer and a SOM output layer.
  *
  * The SOM layer uses neuron locations to compute neighborhood distances.
+ *
+ * The defaults follow Kohonen's two training phases within one schedule. The neighborhood starts at about 0.6 of the
+ * map's diameter, which orders the map globally, and shrinks to the winner alone after [ORDERING_UPDATES] updates.
+ * The learning rate decays more slowly, so a convergence phase follows in which each neuron learns only from the
+ * inputs it wins.
  */
 class SOMNetwork : Subnetwork, UnsupervisedNetwork {
 
@@ -53,7 +58,7 @@ class SOMNetwork : Subnetwork, UnsupervisedNetwork {
 
     var learningDecayRate: Double by GuiEditable(
         label = "Learning decay rate",
-        initValue = 0.002,
+        initValue = 0.0007,
         description = "The rate at which the learning rate decays.",
         order = 90
     )
@@ -82,8 +87,16 @@ class SOMNetwork : Subnetwork, UnsupervisedNetwork {
         }
         som = addNeuronCollection(somNeurons)
         som.label = "SOM group"
-        som.layout = HexagonalGridLayout(50.0, 50.0, sqrt(numSOMNeurons.toDouble()).toInt())
+        som.layout = HexagonalGridLayout(
+            DEFAULT_SPACING,
+            DEFAULT_SPACING * HEX_ROW_RATIO,
+            sqrt(numSOMNeurons.toDouble()).toInt()
+        )
         som.applyLayout()
+        val somNeuronLocations = som.neuronList.map { it.location }
+        val mapDiameter = somNeuronLocations.maxOfOrNull { a -> somNeuronLocations.maxOf { b -> a.distance(b) } } ?: 0.0
+        initNeighborhoodSize = (0.6 * mapDiameter).coerceAtLeast(DEFAULT_SPACING)
+        neighborhoodDecayAmount = initNeighborhoodSize / ORDERING_UPDATES
 
         inputLayer = addNeuronCollection(List(numInputNeurons) { Neuron() })
         inputLayer.setLayoutBasedOnSize()
@@ -297,6 +310,16 @@ class SOMNetwork : Subnetwork, UnsupervisedNetwork {
         copy.customInfo = InfoText(stateInfoText)
 
         return copy
+    }
+
+    companion object {
+        private const val DEFAULT_SPACING = 50.0
+
+        /** Row spacing as a fraction of column spacing that makes all six neighbors on the hex grid equally distant. */
+        val HEX_ROW_RATIO = sqrt(3.0) / 2
+
+        /** Updates over which the default neighborhood shrinks to zero, Kohonen's ordering phase. */
+        const val ORDERING_UPDATES = 2000.0
     }
 
     /**

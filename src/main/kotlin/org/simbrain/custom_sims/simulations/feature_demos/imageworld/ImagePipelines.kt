@@ -122,8 +122,8 @@ val imagePipelines = newSim {
 
     with(couplingManager) {
         createCoupling(
-            view3dSensor.getProducer(view3dSensor::brightness),
-            imageWorld.imageAlbum.getConsumer(imageWorld.imageAlbum::setBrightness)
+            view3dSensor.getProducer(view3dSensor::rgbTensorLayer),
+            imageWorld.imageAlbum.getConsumer(imageWorld.imageAlbum::setRgbActivations)
         )
         arrays.forEach { array ->
             val pipeline = imageWorld.imagePipelineCollection.pipelines.first { it.name == array.label }

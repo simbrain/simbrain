@@ -30,7 +30,7 @@ public class PixelPlot implements AttributeContainer, EditableObject {
      */
     private BufferedImage image;
 
-    @UserParameter(label = "Invert brightness", description = "If true, 0 is mapped to white and 1 to white.", useLegacySetter = true)
+    @UserParameter(label = "Invert brightness", description = "If true, 0 is mapped to white and 1 to black.", useLegacySetter = true)
     private boolean invertBrightness = PlotPreferences.INSTANCE.getPixelPlotInvertBrightness();
 
     /**

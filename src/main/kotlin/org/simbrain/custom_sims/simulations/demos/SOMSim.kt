@@ -176,7 +176,7 @@ val SOMSim = newSim {
         2. Press `Train all` a few more times and watch the labels. While the neighborhood is wide, whole groups of animals
            move together.
         3. Press `Train all ×10`. The birds, the hunters (`Fox`, `Dog`, `Wolf`, `Cat`, `Tiger`, `Lion`), and the
-           hoofed grazers (`Horse`, `Zebra`, `Cow`) should now occupy separate regions of the map.
+           hoofed grazers (`Horse`, `Zebra`, `Cow`) should be forming separate regions of the map.
         4. Press `Train all ×10` two or three more times. The regions stay put while similar animals, such as `Tiger`
            and `Lion`, often move onto neighboring neurons of their own.
         5. Choose animals from `Animal` and press `Test` to see which neuron wins each one. Compare the features of animals that

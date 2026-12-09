@@ -32,19 +32,24 @@ val somNetSmells = newSim {
 
     val somNet = SOMNetwork(9, 16)
     network.addNetworkModel(somNet)
-    somNet.applySimulationLayout(somNeuronInterval = SOM_SMELLS_SOM_INTERVAL)
+    somNet.applySimulationLayout(
+        somNeuronInterval = SOM_SMELLS_SOM_INTERVAL,
+        somRowInterval = SOM_SMELLS_SOM_ROW_INTERVAL
+    )
     somNet.inputLayer.apply {
         setUpperBound(1.0)
         isClamped = false
     }
 
     somNet.initialLearningRate = 0.06
-    somNet.initNeighborhoodSize = 100.0
-    // The neighborhood must still be wide while most of the learning happens, or the cheese and flower regions
-    // break up. With these rates the learning rate reaches 0.001 after about 6000 updates while the neighborhood
-    // is still about 60, long enough to steer the mouse through the game described in the sidebar.
+    somNet.initNeighborhoodSize = 158.0
+    // Kohonen's two phases from one schedule. The neighborhood starts wide enough to cover most of the map, so the
+    // cheese and flower regions form by similarity, and shrinks to the winner alone by about update 2000. The
+    // learning rate is still about 0.015 then and reaches 0.001 after about 6000 updates, and in that convergence
+    // phase each neuron moves only toward the smells it wins, which spreads the objects over more neurons. A
+    // neighborhood that is still wide when learning ends puts all three cheeses on one neuron.
     somNet.learningDecayRate = 0.0007
-    somNet.neighborhoodDecayAmount = 0.007
+    somNet.neighborhoodDecayAmount = 0.079
     // Start weights in the same range as the clipped smell inputs; Reset uses the same range
     val initialWeights = UniformRealDistribution(0.0, 1.0)
     somNet.randomize(initialWeights)
@@ -57,7 +62,8 @@ val somNetSmells = newSim {
     val oc = addOdorWorldComponent("Flowers and cheeses")
     val world = oc.world
 
-    val mouse = world.addEntity(140, 205, EntityType.Mouse)
+    val mouseStart = point(140.0, 205.0)
+    val mouse = world.addEntity(mouseStart.x.toInt(), mouseStart.y.toInt(), EntityType.Mouse)
 
     val smellCenter = SmellSensor("Smell-Center", theta = 0.0, radius = 0.0).apply {
         smellVector = DoubleArray(9)
@@ -150,17 +156,27 @@ val somNetSmells = newSim {
 
     // Auto Tour walks the mouse straight through one object after another, in random order. Passing through each
     // object once, rather than circling or rocking at it, is what separates cheeses from flowers most reliably.
+    // It stops on each object for a short pause. Most of a tour is spent between objects, where smells are weak, so
+    // without the pause most neurons go to weak smells and the three cheeses often share one. Pausing from the start
+    // of training, while the layout forms, leaves room for the objects; pausing only later barely helps.
     var touring = false
     val tourSpeed = 3.0
+    val tourPause = 50
+    var pauseRemaining = 0
     var tourTarget = objectsWithLabels.random().first
 
     workspace.addUpdateAction("Auto tour") {
         if (!touring) return@addUpdateAction
+        if (pauseRemaining > 0) {
+            pauseRemaining--
+            return@addUpdateAction
+        }
         val dx = tourTarget.location.x - mouse.location.x
         val dy = tourTarget.location.y - mouse.location.y
         val distance = mouse.location.distance(tourTarget.location)
         if (distance <= tourSpeed) {
             mouse.location = tourTarget.location
+            pauseRemaining = tourPause
             tourTarget = objectsWithLabels.map { it.first }.filter { it !== tourTarget }.random()
         } else {
             mouse.heading = Math.toDegrees(atan2(-dy, dx))
@@ -168,25 +184,36 @@ val somNetSmells = newSim {
         }
     }
 
+    suspend fun resetMap() {
+        touring = false
+        pauseRemaining = 0
+        tourTarget = objectsWithLabels.random().first
+        mouse.location = mouseStart
+        objectNearPreviously = null
+        somNet.randomize(initialWeights)
+        somNet.reset()
+        labeler.clear()
+        network.events.updated.fire()
+    }
+
     withGui {
         val controlPanel = createControlPanel("Control panel", SIM_WINDOW_GAP, SIM_WINDOW_GAP) {
 
             addButton("Auto tour") {
                 if (workspace.updater.isRunning) return@addButton
+                resetMap()
                 touring = true
-                workspace.iterateWhile { workspace.updater.isRunning && somNet.somLearningRate > 0.001 }
+                workspace.iterateWhile { touring && workspace.updater.isRunning && somNet.somLearningRate > 0.001 }
                 touring = false
-            }.toolTipText = "Walk the mouse through the objects in random order until the learning rate falls below " +
-                "0.001, about 6000 updates from a fresh start. Press Stop to end early, or Reset first to start over."
+            }.toolTipText = "Start a new map and walk the mouse through the objects in random order, pausing briefly " +
+                "at each, until the learning rate falls below 0.001, about 6000 updates. Press Stop to end early."
 
             addSeparator()
 
             addButton("Reset") {
-                somNet.randomize(initialWeights)
-                somNet.reset()
-                labeler.clear()
-                network.events.updated.fire()
-            }.toolTipText = "Randomize the SOM weights, restore the initial learning parameters, and clear the labels."
+                resetMap()
+            }.toolTipText = "Stop the tour, return the mouse to its start, randomize the SOM weights, restore the " +
+                "initial learning parameters, and clear the labels."
 
         }.awaitLayout()
         place(networkComponent, controlPanel.rightEdgeWithGap(), SIM_WINDOW_GAP, 450, 720)
@@ -211,8 +238,11 @@ val somNetSmells = newSim {
 
         Each update, the winning neuron and every neuron within the neighborhood move their weights
         toward the current smell. The learning rate (starting at `0.06`) and the neighborhood size
-        (starting at `100` pixels) both shrink as the network trains, shown as `Learning rate` and
-        `N-size` below the network.
+        (starting at `158` pixels) both shrink as the network trains, shown as `Learning rate` and
+        `N-size` below the network. The neighborhood shrinks to just the winning neuron by about
+        update `2000`. After that each neuron learns only from the smells it wins, which fine-tunes
+        the map and spreads similar objects over neighboring neurons while the learning rate keeps
+        falling.
 
         The overall layout is decided early, while the learning rate is high and the neighborhood
         still covers most of the map. If the mouse stays at one object during that time, the whole
@@ -225,8 +255,11 @@ val somNetSmells = newSim {
         to a strong `Swiss` smell. A trained map usually has three ends: the cheeses, the flowers,
         and an unlabeled region where the weak smells sensed far from every object land. The
         unlabeled neurons between an object's label and that region respond to the object at
-        medium distances. With so many neurons spent on smell strength, similar objects, such as the three cheeses, often
-        share a neuron.
+        medium distances. With so many neurons spent on smell strength, very similar objects, such as `Swiss` and
+        `Blue`, often share a neuron. `Auto tour` therefore stops on each object for a moment. The
+        extra full-strength smells give the objects themselves more neurons, so similar objects are
+        more likely to get neurons of their own. A short stop helps, while a long stay early on drags
+        the whole neighborhood toward one smell, as described above.
 
         ## About the Labeling System
 
@@ -247,12 +280,11 @@ val somNetSmells = newSim {
 
         ## Control Panel Settings
 
-        - `Auto tour`: Walk the mouse straight through the objects one after another, in random order,
-          until the learning rate falls below `0.001` (about `6000` updates from a fresh start), then
-          stop. Press `Stop` to end early. Once the learning rate is below `0.001`, press `Reset`
-          first to start over.
-        - `Reset`: Randomize the SOM weights, restore the initial learning parameters, and clear the
-          labels to start training over
+        - `Auto tour`: Start a new map and walk the mouse straight through the objects one after
+          another, in random order, stopping briefly on each, until the learning rate falls below
+          `0.001` (about `6000` updates), then stop. Press `Stop` to end early.
+        - `Reset`: Stop the tour, return the mouse to its start, randomize the SOM weights, restore
+          the initial learning parameters, and clear the labels to start training over
 
         # Activities
 
@@ -268,8 +300,9 @@ val somNetSmells = newSim {
 
         The goal: get the three cheese labels (`Swiss`, `Gouda`, `Blue`) into one region of the map
         and the three flower labels (`Flax`, `Tulip`, `Pansy`) into another, with no neuron labeled
-        with both a cheese and a flower. Objects of the same kind sharing a neuron is fine, and
-        common: `Swiss` and `Blue` nearly always do, and often all three cheeses do.
+        with both a cheese and a flower. Labels of the same kind count as one region when each is next
+        to another of its kind or one unlabeled neuron away. Objects of the same kind sharing a neuron is fine, and
+        common: `Swiss` and `Blue` often do.
 
         You only control where the mouse goes, and the clock is running: once the learning rate
         falls to about `0.001`, the map is nearly settled.
@@ -281,20 +314,20 @@ val somNetSmells = newSim {
              back along the bottom row works as well as a random order
            - Mix cheeses and flowers throughout. Touring the cheeses for a while and then the
              flowers for a while is one of the less reliable ways to play
-           - On each visit, pass straight through the object once and head for the next one.
-             Circling it briefly also works, but rocking back and forth over it works least well
+           - On each visit, pass straight through the object, or stop on it for a moment, and head
+             for the next one. Circling it briefly also works, but rocking back and forth over it works least well
            - Drag the mouse through the open space between objects rather than lifting it, so the
              network smells the in-between mixtures too
            - Don't linger at one object or skip one, especially early on
         3. When the learning rate is near `0.001`, the map is effectively fixed. Visit each object
            once more to confirm the labels.
         4. To see why the strategy matters, play a sloppy round: press `Reset` and spend
-           long stretches at one object at a time, in no particular order. Sloppy play sorts
-           cheeses from flowers about half the time or less; sweeping through the objects one
-           after another nearly always does.
+           long stretches at one object at a time, in no particular order. Sloppy play keeps
+           cheese and flower labels off the same neuron, but about a third of the time it strands
+           a label away from the rest of its kind. `Auto tour` almost never does.
 
-        To see a good round first, press `Reset` and then `Auto tour`: it plays with the recommended
-        strategy. Then press `Reset` again and try to match it by hand.
+        To see a good round first, press `Auto tour`: it plays with the recommended strategy. Then
+        press `Reset` and try to match it by hand.
 
         The map keeps adjusting after the first split, so a clean split occasionally blurs a little
         near the end.

@@ -24,7 +24,10 @@ const val SOM_SIM_INPUT_INTERVAL = 45
 
 const val SOM_SIM_SOM_INTERVAL = 60
 
-const val SOM_SMELLS_SOM_INTERVAL = 38
+const val SOM_SMELLS_SOM_INTERVAL = 60
+
+/** Row spacing that makes the six neighbors of a SOM neuron equally distant on a hex grid with interval 60. */
+const val SOM_SMELLS_SOM_ROW_INTERVAL = 52
 
 const val SOM_LAYER_GAP_EXTRA = 100.0
 
@@ -57,6 +60,7 @@ fun CompetitiveNetwork.applySimulationLayout(
 fun SOMNetwork.applySimulationLayout(
     inputNeuronInterval: Int = SIM_NEURON_INTERVAL,
     somNeuronInterval: Int = inputNeuronInterval,
+    somRowInterval: Int = somNeuronInterval,
     layerGapFraction: Double = 0.5,
 ) {
     inputLayer.betweenNeuronInterval = inputNeuronInterval
@@ -64,7 +68,7 @@ fun SOMNetwork.applySimulationLayout(
     inputLayer.applyLayout()
     som.layout = HexagonalGridLayout(
         somNeuronInterval.toDouble(),
-        somNeuronInterval.toDouble(),
+        somRowInterval.toDouble(),
         sqrt(som.size.toDouble()).toInt(),
     )
     som.applyLayout()

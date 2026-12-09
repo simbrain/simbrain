@@ -331,6 +331,7 @@ val evolveResourcePursuer = newSim { optionString ->
             genotype.expressAll(network)
             genotype.drives.neurons.label = "drives"
             genotype.inputs.neurons.label = "inputs"
+            genotype.hidden.neurons.label = "hidden"
             genotype.inputs.neurons.neuronList.labels = listOf("Left", "Center", "Right")
             genotype.outputs.neurons.label = "outputs"
             genotype.outputs.neurons.neuronList.labels = listOf("Straight", "Left", "Right")

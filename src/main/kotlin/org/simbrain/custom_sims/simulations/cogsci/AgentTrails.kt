@@ -96,7 +96,7 @@ val kAgentTrails = newSim {
         label = "Sensory"
         location = point(-9.25, 95.93)
         neuronList.labels = listOf("Cheese", "Flower", "Fish")
-        applyLayout(LineLayout())
+        applyLayout(LineLayout(LABELED_NEURON_SPACING, LineLayout.LineOrientation.HORIZONTAL))
     }
 
     val actionNet = network.addNeuronCollection(3).apply {
@@ -104,7 +104,7 @@ val kAgentTrails = newSim {
         location = point(0.0, -0.79)
         isClamped = true
         neuronList.labels = listOf("Straight", "Right", "Left")
-        applyLayout(LineLayout())
+        applyLayout(LineLayout(LABELED_NEURON_SPACING, LineLayout.LineOrientation.HORIZONTAL))
     }
     val (straightNeuron, rightNeuron, leftNeuron) = actionNet.neuronList
 
@@ -319,3 +319,6 @@ val kAgentTrails = newSim {
 
 
 }
+
+/** Room between neurons for labels such as "Straight" and "Cheese" to sit side by side without overlapping. */
+private const val LABELED_NEURON_SPACING = 58.0

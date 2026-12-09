@@ -1,15 +1,20 @@
 package org.simbrain.custom_sims.simulations
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.swing.Swing
+import kotlinx.coroutines.withContext
 import org.simbrain.custom_sims.*
 import org.simbrain.network.core.*
 import org.simbrain.network.layouts.LineLayout
 import org.simbrain.util.*
 import org.simbrain.util.projection.DataPoint
 import org.simbrain.util.projection.HaloColoringManager
+import org.simbrain.world.odorworld.OdorWorldDesktopComponent
 import org.simbrain.world.odorworld.entities.EntityType
 import org.simbrain.world.odorworld.sensors.SmellSensor
 import java.awt.geom.Point2D
+import java.awt.geom.Rectangle2D
 import kotlin.math.sqrt
 
 val kAgentTrails = newSim {
@@ -144,6 +149,14 @@ val kAgentTrails = newSim {
 
     withGui {
         place(odorWorldComponent, SIM_WINDOW_GAP, SIM_WINDOW_GAP + 336 + SIM_WINDOW_GAP, 315, 388)
+        // The objects and the mouse's paths fill only the upper left of the world, so show that region rather than
+        // fitting the whole world into the small window
+        val worldDesktop = getDesktopComponent(odorWorldComponent) as OdorWorldDesktopComponent
+        withContext(Dispatchers.Swing) {
+            (worldDesktop.parentFrame as? java.awt.Container)?.validate()
+            worldDesktop.worldPanel.autoZoom = false
+            worldDesktop.worldPanel.canvas.setViewBounds(Rectangle2D.Double(10.0, 15.0, 250.0, 250.0))
+        }
     }
 
     val odorWorld = odorWorldComponent.world.apply {

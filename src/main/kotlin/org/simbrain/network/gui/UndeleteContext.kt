@@ -287,7 +287,8 @@ fun NetworkPanel.recordAddition(models: List<NetworkModel>, description: String)
  *
  * @param description what the addition is called in the undo history
  * @return the models that went in. One the network turns down, such as a synapse between neurons that are already
- * connected, is left out: it is not in the network, and deleting it to undo would unhook the synapse that is.
+ * connected, is left out: it is not in the network, and deleting it to undo would unhook the synapse that is. The
+ * neurons that a new neuron collection brings with it are included, before the collection.
  */
 suspend fun NetworkPanel.addWithUndo(models: List<NetworkModel>, description: String): List<NetworkModel> =
     makeAndAddWithUndo(description) { models }
@@ -306,7 +307,7 @@ suspend fun NetworkPanel.makeAndAddWithUndo(
     val added = mutableListOf<NetworkModel>()
     // Added and recorded before waiting for the canvas, so that a cancel while waiting leaves nothing unrecorded
     val pending = undoManager.exclusive {
-        make().mapNotNull { model -> network.addNetworkModelAsync(model)?.also { added += model } }
+        make().flatMap { network.addModelWithParts(it) }.map { (model, pending) -> pending.also { added += model } }
             .also { recordAddition(added, description) }
     }
     pending.awaitAll()

@@ -145,6 +145,7 @@ class NetworkActions(val networkPanel: NetworkPanel) {
 
     /** Shortcuts for adding a model that is created from a template, by the name of its type. */
     private val modelCreationShortcuts = mapOf(
+        "collection" to Shortcut(KeyCombination('G'), "g"),
         "array" to Shortcut(KeyCombination('Y'), "y"),
         "tensor" to Shortcut(Shift + 'T', "shift-t"),
         "languagemodel" to Shortcut(Shift + 'L', "shift-l"),
@@ -831,8 +832,6 @@ class NetworkActions(val networkPanel: NetworkPanel) {
         selectionManager.connectNeuronCollections()
     }
 
-    val addGroupAction = addNeuronCollectionAction()
-
     val clipboardActions
         get() = listOf(cutAction, copyAction, pasteAction, duplicateAction)
 
@@ -885,30 +884,6 @@ class NetworkActions(val networkPanel: NetworkPanel) {
         description = "Show debug information about all network models"
     ) {
         networkPanel.showNetworkDebugInfoDialog()
-    }
-
-    private fun addNeuronCollectionAction() = networkPanel.createAction(
-        name = "Add neuron collection...",
-        description = "Add a neuron collection to network (g)",
-        keyboardShortcut = 'G'
-    ) {
-        val numNeurons = showNumericInputDialog("Number of neurons", 10) ?: return@createAction
-        val neurons = List(numNeurons) { Neuron() }
-        neurons.forEach { network.addNetworkModelAsync(it) }
-        val group = NeuronCollection(neurons)
-        group.setLayoutBasedOnSize()
-        group.applyLayout()
-        network.addNetworkModelAsync(group)
-        undoManager.addUndoableAction(
-            description = "Add neuron collection ${group.id}",
-            undo = { group.delete() },
-            redo = {
-                group.neuronList.clear()
-                group.neuronList.addAll(neurons)
-                neurons.forEach { network.addNetworkModelAsync(it, usePlacementManager = false, useAutoAssignedId = false) }
-                network.addNetworkModel(group, usePlacementManager = false, useAutoAssignedId = false)
-            }
-        )
     }
 
     fun NeuronCollection.showApplyLayoutDialogAction() = networkPanel.createAction(

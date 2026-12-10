@@ -35,7 +35,6 @@ fun NetworkPanel.addKeyBindings() {
     bind(Alt + 'D') { println(network) } // Print debug information
     bind(Shift + 'F') { toggleClamping() }
     bindTo(CmdOrCtrl + 'E', networkActions.editSelectedModelsAction)
-    bindTo("G", networkActions.addGroupAction)
     bindTo("S", networkActions.selectionEditModeAction)
     bind("D") {
         if (mouseCursor == MouseEventHandler.MouseCursor.Wand) {

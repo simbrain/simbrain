@@ -461,15 +461,88 @@ class CommandShellTest {
 
     @Test
     fun `add makes every kind of model that is created from a template`() {
-        // A language model needs weights on the machine, and an array is added by its size
-        for (type in networkModelTypes.filterNot { it.typeName in setOf("languagemodel", "array") }) {
+        // A language model needs weights on the machine
+        for (type in networkModelTypes.filterNot { it.typeName == "languagemodel" }) {
             val shell = shellWithNetwork()
             val before = shell.network().allModels.toSet()
             val result = shell.run("add ${type.typeName}")
-            val added = (shell.network().allModels - before).single()
+            // A collection brings its neurons with it
+            val added = (shell.network().allModels - before).single { it !is Neuron }
             assertEquals("Added ${added.id}.", result, type.typeName)
             assertEquals(type.newTemplate().create(shell.network())::class, added::class, type.typeName)
         }
+    }
+
+    @Test
+    fun `a number after the type is how many models to add`() {
+        val shell = shellWithNetwork()
+        assertEquals("Added NeuronArray_1 to NeuronArray_3.", shell.run("add array 3 numNodes=4 label=layer"))
+        val arrays = shell.network().getModels<NeuronArray>().toList()
+        assertEquals(listOf(4, 4, 4), arrays.map { it.size })
+        assertEquals(listOf("layer", "layer", "layer"), arrays.map { it.label })
+        assertEquals(3, arrays.map { it.location }.distinct().size)
+
+        assertEquals("Added Hopfield_1 to Hopfield_2.", shell.run("add hopfield 2 numNeurons=9"))
+        val (first, second) = shell.network().allModels.filterIsInstance<Hopfield>()
+        assertFalse(first.neuronGroup.bound.intersects(second.neuronGroup.bound))
+        assertNotSame(first.neuronGroup.layout, second.neuronGroup.layout)
+
+        assertEquals("Count must be a positive whole number: 0", shell.run("add neurons 0"))
+        assertEquals("Expected one number, for how many to add.", shell.run("add neurons 2 3"))
+    }
+
+    @Test
+    fun `collections added together each keep their neurons arranged and apart from the others`() {
+        val shell = shellWithNetwork()
+        assertEquals(
+            "Added NeuronCollection_1 to NeuronCollection_2.",
+            shell.run("add collection 2 numNeurons=4 layout=line activation=i")
+        )
+        val (first, second) = shell.network().getModels<NeuronCollection>().toList()
+        for (collection in listOf(first, second)) {
+            assertEquals(4, collection.neuronList.size)
+            assertEquals(1, collection.neuronList.map { it.y }.distinct().size)
+            assertEquals(4, collection.neuronList.map { it.x }.distinct().size)
+            assertEquals(listOf(0.0, 1.0, 2.0, 3.0), collection.neuronList.map { it.activation })
+        }
+        assertFalse(first.bound.intersects(second.bound))
+    }
+
+    @Test
+    fun `i in a setting is the position of the model among those added`() {
+        val shell = shellWithNetwork()
+        shell.run("add array 3 numNodes=(i+1)*2")
+        assertEquals(listOf(2, 4, 6), shell.network().getModels<NeuronArray>().map { it.size })
+    }
+
+    @Test
+    fun `a plural names its type, and a number before the type is pointed out`() {
+        val shell = shellWithNetwork()
+        assertEquals("Added Hopfield_1 to Hopfield_2.", shell.run("add hopfields 2"))
+        assertEquals("Added NeuronArray_1.", shell.run("add arrays"))
+        assertEquals("Did you mean: add arrays 3", shell.run("add 3 arrays"))
+        assertEquals("Did you mean: add hopfield 2 in=net1", shell.run("add 2 hopfield to net1"))
+        assertEquals("add hopfields 2 numNeurons=", shell.complete("add hopfields 2 numN").line)
+        // A type whose own name ends in s is taken as it is
+        assertEquals("Added TimeSeriesPlot 1.", shell.run("add timeseries"))
+        assertTrue(shell.run("add widgets 2").startsWith("Unknown type: widgets."))
+    }
+
+    @Test
+    fun `a number after a component type is how many to add, and a word is the name of one`() {
+        val shell = shellWithNetwork()
+        assertTrue(shell.run("add network 2").startsWith("Added "))
+        assertEquals(3, shell.networkComponents.size)
+        assertEquals("Added mine.", shell.run("add networks mine"))
+        assertEquals(4, shell.networkComponents.size)
+        assertEquals("Count must be a positive whole number: 0", shell.run("add network 0"))
+        assertEquals(4, shell.networkComponents.size)
+
+        shell.run("add network 2 timeStep=0.1*(i+1)")
+        assertEquals(listOf(0.1, 0.2), shell.networkComponents.takeLast(2).map { it.network.timeStep })
+        // Words inside a quoted name are not taken for where to add
+        shell.run("add network \"plot in progress\"")
+        assertEquals("There is already a component named plot in progress.", shell.run("add network \"plot in progress\""))
     }
 
     @Test
@@ -515,7 +588,7 @@ class CommandShellTest {
             shell.run("add feedforward layers=4:,2")
         )
         assertEquals(
-            "feedforward takes its settings by name, as in key=value. Settings, with their defaults: " +
+            "Expected one number, for how many to add. feedforward takes its settings by name, as in key=value. Settings, with their defaults: " +
                 "layers=5:linear,5:sigmoid,5:sigmoid. A label and other properties of the model itself can be given too.",
             shell.run("add feedforward 4 6 2")
         )
@@ -553,7 +626,10 @@ class CommandShellTest {
         val shell = shellWithNetwork()
         val settings = "Settings, with their defaults: numNeurons=36 layout=Grid. A label and other properties of the model itself can be given too."
         assertEquals("hopfield has no setting size. $settings", shell.run("add hopfield size=9"))
-        assertEquals("hopfield takes its settings by name, as in key=value. $settings", shell.run("add hopfield 9"))
+        assertEquals(
+            "Count must be a positive whole number: nine. hopfield takes its settings by name, as in key=value. $settings",
+            shell.run("add hopfield nine")
+        )
         assertEquals(0, shell.network().allModels.filterIsInstance<Hopfield>().size)
     }
 
@@ -676,8 +752,8 @@ class CommandShellTest {
     @Test
     fun `add array from an array makes one of the size given that the first feeds`() {
         val shell = shellWithNetwork()
-        shell.run("add array 6")
-        shell.run("add array 4 from=net1/NeuronArray_1 label=out")
+        shell.run("add array numNodes=6")
+        shell.run("add array numNodes=4 from=net1/NeuronArray_1 label=out")
         val (first, second) = shell.network().getModels<NeuronArray>().sortedBy { it.id }
         assertEquals(4, second.size)
         assertEquals("out", second.label)
@@ -694,7 +770,7 @@ class CommandShellTest {
     fun `add from a model that can't be started from is refused and leaves that model as it was`() {
         val shell = shellWithNetwork()
         shell.run("add tensor height=4 width=4 label=image")
-        shell.run("add array 6")
+        shell.run("add array numNodes=6")
         val image = shell.network().getModels<TensorLayer>().single()
         val before = shell.network().allModels.toSet()
 
@@ -712,8 +788,9 @@ class CommandShellTest {
             shell.run("add conv from=net1/image size=3")
         )
         assertEquals(
-            "flatten takes its settings by name, as in key=value. It has no settings, though a label and other " +
-                "properties of the model itself can be given.",
+            "What starts from another model is added one at a time, so from= takes no count. flatten takes its " +
+                "settings by name, as in key=value. It has no settings, though a label and other properties of the " +
+                "model itself can be given.",
             shell.run("add flatten 3 from=net1/image")
         )
         assertEquals(before, shell.network().allModels.toSet())
@@ -724,7 +801,7 @@ class CommandShellTest {
     fun `add completes from and then the settings for what it starts from`() {
         val shell = shellWithNetwork()
         shell.run("add tensor height=4 width=4 label=image")
-        shell.run("add array 6")
+        shell.run("add array numNodes=6")
         assertEquals("add conv from=", shell.complete("add conv ").line)
         assertEquals("add conv from=net1/TensorLayer_1 ", shell.complete("add conv from=net1/Tens").line)
         assertEquals(
@@ -740,7 +817,7 @@ class CommandShellTest {
     fun `completion does not offer from and in together, or a model that can't be started from`() {
         val shell = shellWithNetwork()
         shell.run("add tensor height=4 width=4 label=image")
-        shell.run("add array 6")
+        shell.run("add array numNodes=6")
         fun unchanged(line: String) = assertEquals(line, shell.complete(line).line, line)
         unchanged("add array 3 in=net1 ")
         unchanged("add conv from=net1/TensorLayer_1 in=")
@@ -761,17 +838,16 @@ class CommandShellTest {
     @Test
     fun `the size of an array added from another is checked as it is for any array`() {
         val shell = shellWithNetwork()
-        shell.run("add array 6")
+        shell.run("add array numNodes=6")
         val first = shell.network().getModels<NeuronArray>().single()
         val before = shell.network().allModels.toSet()
-        assertEquals("Count must be a positive whole number: 0", shell.run("add array 0 from=net1/NeuronArray_1"))
-        assertEquals("Count must be a positive whole number: abc", shell.run("add array abc from=net1/NeuronArray_1"))
-        assertEquals("Expected a count.", shell.run("add array 3 4 from=net1/NeuronArray_1"))
-        assertEquals(
-            "Give the size of the array once, as a number or as numNodes=.",
-            shell.run("add array 3 numNodes=5 from=net1/NeuronArray_1")
-        )
+        val oneAtATime = "What starts from another model is added one at a time, so from= takes no count. array takes " +
+            "its settings by name, as in key=value. Settings, with their defaults: numNodes=3. A label and other " +
+            "properties of the model itself can be given too."
+        assertEquals(oneAtATime, shell.run("add array 2 from=net1/NeuronArray_1"))
+        assertEquals(oneAtATime, shell.run("add array 2 numNodes=5 from=net1/NeuronArray_1"))
         assertEquals("A neuron array needs 1 or more nodes.", shell.run("add array numNodes=0 from=net1/NeuronArray_1"))
+        assertEquals("A neuron array needs 1 or more nodes.", shell.run("add array numNodes=0"))
         assertEquals(before, shell.network().allModels.toSet())
         assertTrue(first.outgoingConnectors.isEmpty())
     }
@@ -814,14 +890,15 @@ class CommandShellTest {
     }
 
     @Test
-    fun `completion does not offer the size setting of an array whose size was given as a word`() {
+    fun `completion offers the settings of an array with or without a count or a model to start from`() {
         val shell = shellWithNetwork()
-        shell.run("add array 6")
-        assertEquals(
-            "add array 3 from=net1/NeuronArray_1 label=",
-            shell.complete("add array 3 from=net1/NeuronArray_1 ").line
-        )
-        assertTrue("numNodes" in shell.complete("add array from=net1/NeuronArray_1 ").options)
+        shell.run("add array numNodes=6")
+        assertEquals(listOf("numNodes", "label", "in", "from"), shell.complete("add array ").options)
+        // What starts from another model is added one at a time
+        assertEquals(listOf("numNodes", "label", "in"), shell.complete("add arrays 3 ").options)
+        assertEquals("add conv 2 ", shell.complete("add conv 2 ").line)
+        assertEquals(listOf("numNodes", "label"), shell.complete("add array from=net1/NeuronArray_1 ").options)
+        assertEquals("add collection numNeurons=", shell.complete("add collection numN").line)
     }
 
     @Test
@@ -861,7 +938,7 @@ class CommandShellTest {
     @Test
     fun `a collection can be labelled, reached by label, and given a rule`() {
         val shell = shellWithNetwork()
-        assertEquals("Added NeuronCollection_1 with 3 neuron(s).", shell.run("add collection 3 label=input updateRule=Sigmoidal"))
+        assertEquals("Added NeuronCollection_1.", shell.run("add collection numNeurons=3 label=input updateRule=Sigmoidal"))
         assertEquals(3, shell.run("ls net1/input").split("  ").size)
         assertTrue(shell.network().getModels<NeuronCollection>().single().neuronList.all { it.updateRule is SigmoidalRule })
     }
@@ -877,16 +954,16 @@ class CommandShellTest {
     @Test
     fun `connect makes a synapse group between collections`() {
         val shell = shellWithNetwork()
-        shell.run("add collection 2 label=a")
-        shell.run("add collection 3 label=b")
+        shell.run("add collection numNeurons=2 label=a")
+        shell.run("add collection numNeurons=3 label=b")
         assertEquals("Added SynapseGroup_1 with 6 synapse(s).", shell.run("connect net1/a net1/b"))
     }
 
     @Test
     fun `connect accepts a strategy`() {
         val shell = shellWithNetwork()
-        shell.run("add collection 3 label=a")
-        shell.run("add collection 3 label=b")
+        shell.run("add collection numNeurons=3 label=a")
+        shell.run("add collection numNeurons=3 label=b")
         assertEquals("Added SynapseGroup_1 with 3 synapse(s).", shell.run("connect net1/a net1/b onetoone"))
     }
 
@@ -1296,7 +1373,7 @@ class CommandShellTest {
     @Test
     fun `a neuron in a collection is one object, not two places`() {
         val shell = shellWithNetwork()
-        shell.run("add collection 2 in=net1 label=group")
+        shell.run("add collection numNeurons=2 in=net1 label=group")
         val inCollection = shell.run("ls net1/group").split("  ").first()
         assertEquals("0", shell.run("get $inCollection activation"))
     }
@@ -1343,8 +1420,8 @@ class CommandShellTest {
     @Test
     fun `add makes neuron arrays and connect joins them with a weight matrix`() {
         val shell = shellWithNetwork()
-        assertEquals("Added NeuronArray_1 with 10 node(s).", shell.run("add array 10 in=net1"))
-        shell.run("add array 5 in=net1")
+        assertEquals("Added NeuronArray_1.", shell.run("add array numNodes=10 in=net1"))
+        shell.run("add array numNodes=5 in=net1")
         assertEquals("Added WeightMatrix_1.", shell.run("connect net1/NeuronArray_1 net1/NeuronArray_2"))
         val matrix = shell.network().getModels<WeightMatrix>().single()
         assertEquals(5, matrix.weights.nrow())
@@ -1501,8 +1578,8 @@ class CommandShellTest {
         val shell = CommandShell(workspace, networkPanel = { panel })
         // Enough neurons that the synapse group between them is drawn as one arrow
         val size = sqrt(NetworkPreferences.synapseVisibilityThreshold.toDouble()).toInt() + 1
-        shell.run("add collection $size in=net1 label=left")
-        shell.run("add collection $size in=net1 label=right")
+        shell.run("add collection numNeurons=$size in=net1 label=left")
+        shell.run("add collection numNeurons=$size in=net1 label=right")
         shell.run("connect net1/left net1/right")
 
         val output = shell.run("select net1/** where type=Neuron or type=Synapse")

@@ -18,6 +18,7 @@ import org.simbrain.network.core.AttachedModelTemplate
 import org.simbrain.network.core.AttachedModelType
 import org.simbrain.network.core.ConvolutionConnector
 import org.simbrain.network.core.FlattenConnector
+import org.simbrain.network.core.Neuron
 import org.simbrain.network.core.NeuronArray
 import org.simbrain.network.core.TensorLayer
 import org.simbrain.network.core.TensorShape
@@ -73,7 +74,7 @@ class ModelCreationTest {
         val panel = newPanel()
         val names = onSwing { panel.insertMenu.itemNames() }
         val expected = listOf(
-            "Add neuron array...", "Add tensor layer...", "Add classifier...", "Add activation sequence...",
+            "Add neuron collection...", "Add neuron array...", "Add tensor layer...", "Add classifier...", "Add activation sequence...",
             "Add language model...", "Add tiny language model..."
         )
         assertEquals(expected, names.filter { it in expected })
@@ -88,6 +89,7 @@ class ModelCreationTest {
         fun shift(key: Int) = KeyStroke.getKeyStroke(key, InputEvent.SHIFT_DOWN_MASK)
         assertEquals(
             mapOf(
+                "Add neuron collection..." to KeyStroke.getKeyStroke(KeyEvent.VK_G, 0),
                 "Add neuron array..." to KeyStroke.getKeyStroke(KeyEvent.VK_Y, 0),
                 "Add tensor layer..." to shift(KeyEvent.VK_T),
                 "Add classifier..." to null,
@@ -123,7 +125,8 @@ class ModelCreationTest {
                 assertEquals("Create ${type.label}", dialog.title)
                 dialog.okButton.doClick()
             }
-            val model: NetworkModel = network.allModels.single()
+            // A neuron collection brings its neurons with it
+            val model: NetworkModel = network.allModels.single { it !is Neuron }
             assertEquals(type.newTemplate().create(network)::class, model::class, type.typeName)
             val parts = (model as? Subnetwork)?.modelList?.all?.mapNotNull { it.id }?.sorted()
 
@@ -134,7 +137,7 @@ class ModelCreationTest {
                     panel.undoManager.redo()
                 }
             }
-            assertSame(model, network.allModels.single(), type.typeName)
+            assertSame(model, network.allModels.single { it !is Neuron }, type.typeName)
             assertEquals(parts, (model as? Subnetwork)?.modelList?.all?.mapNotNull { it.id }?.sorted(), type.typeName)
         }
     }

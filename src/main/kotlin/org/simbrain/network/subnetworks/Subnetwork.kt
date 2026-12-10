@@ -170,7 +170,16 @@ abstract class Subnetwork : LocatableModel(), EditableObject, AttributeContainer
         get() = locatableModels.centerLocation
         set(newLocation) {
             val delta = newLocation - location
-            locatableModels.forEach { it.location += delta }
+            val models = locatableModels
+            val listed = models.toSet()
+            models.forEach { model ->
+                // A collection is where its neurons are, so the ones listed here move as themselves
+                if (model is NeuronCollection) {
+                    model.neuronList.filterNot { it in listed }.forEach { it.location += delta }
+                } else {
+                    model.location += delta
+                }
+            }
             customInfo?.let { it.location += delta }
         }
 

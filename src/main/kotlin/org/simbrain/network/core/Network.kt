@@ -404,6 +404,26 @@ class Network: CoroutineScope, EditableObject {
     }
 
     /**
+     * Add [model] as [addNetworkModelAsync] does, with what it can't be in the network without. A neuron collection
+     * brings those of its neurons that are not here yet: they are given a place together, so that they stay arranged
+     * as they were, and go in before it. They are placed first so that nothing is told of a neuron before it is where
+     * it will be.
+     *
+     * @return each model that went in, in the order they went in, with what completes once it is fully added
+     */
+    fun addModelWithParts(model: NetworkModel): List<Pair<NetworkModel, Deferred<Unit>>> {
+        if (model !is NeuronCollection) return listOfNotNull(addNetworkModelAsync(model)?.let { model to it })
+        if (!model.shouldAdd()) return emptyList()
+        val here = getModels<Neuron>()
+        val brought = model.neuronList.filterNot { it in here }
+        if (model.shouldBePlaced) placementManager.placeObjects(brought)
+        val added = brought.mapNotNull { neuron ->
+            addNetworkModelAsync(neuron, usePlacementManager = false)?.let { neuron to it }
+        }
+        return added + listOfNotNull(addNetworkModelAsync(model)?.let { model to it })
+    }
+
+    /**
      * Returns the precision of the current time step.
      *
      * @return the precision of the current time step.

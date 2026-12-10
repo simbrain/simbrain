@@ -6,6 +6,9 @@ import org.junit.jupiter.api.Test
 import org.simbrain.network.core.Network
 import org.simbrain.network.core.NeuronArray
 import org.simbrain.network.subnetworks.FeedForward
+import org.simbrain.network.subnetworks.Hopfield
+import org.simbrain.util.plus
+import org.simbrain.util.point
 import java.awt.geom.Point2D
 
 class SubnetworkTest {
@@ -50,6 +53,15 @@ class SubnetworkTest {
             }
         }
     }
+
+    @Test
+    fun `moving a subnetwork that lists both a collection and its neurons moves each neuron once`() {
+        val hopfield = Hopfield(4)
+        val before = hopfield.neuronGroup.neuronList.map { it.location }
+        hopfield.location = hopfield.location + point(100.0, 40.0)
+        hopfield.neuronGroup.neuronList.zip(before).forEach { (neuron, was) ->
+            assertEquals(was.x + 100.0, neuron.x, 0.001)
+            assertEquals(was.y + 40.0, neuron.y, 0.001)
+        }
+    }
 }
-
-

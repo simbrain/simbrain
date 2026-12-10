@@ -58,6 +58,7 @@ class NetworkModelType(
 
 /** The kinds of model that can be created from a template, in the order they are listed in the Insert menu. */
 val networkModelTypes: List<NetworkModelType> = listOf(
+    NetworkModelType("collection", "neuron collection", "a neuron collection") { NeuronCollection.CreationTemplate() },
     NetworkModelType("array", "neuron array", "a neuron array") { NeuronArray.CreationTemplate() },
     NetworkModelType("tensor", "tensor layer", "a tensor (CNN layer)") { TensorLayer.CreationTemplate() },
     NetworkModelType("classifier", "classifier", "a classifier") { ClassifierNetwork.ClassifierCreator() },

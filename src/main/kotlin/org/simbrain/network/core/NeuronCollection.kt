@@ -1,3 +1,7 @@
+/**
+ * Neuron collections, which group free neurons so that they can be labelled, moved and connected as one, and the
+ * template that the Insert menu and the `add collection` command make a new one from.
+ */
 package org.simbrain.network.core
 
 import kotlinx.coroutines.Dispatchers
@@ -550,6 +554,26 @@ class NeuronCollection : Layer, CopyableObject {
     override fun copy(): NeuronCollection {
         return NeuronCollection(neuronList.map(Neuron::copy)).also {
             it.commonCopyFrom(this)
+        }
+    }
+
+    /** A collection of new neurons, which go into the network with it. */
+    class CreationTemplate : NetworkModelTemplate {
+
+        @UserParameter(label = "Number of neurons", description = "How many neurons the collection holds", order = 1)
+        var numNeurons = 10
+
+        @UserParameter(label = "Layout", description = "How the neurons are arranged", order = 10)
+        var layout: Layout = GridLayout()
+
+        override val name = "Neuron collection"
+
+        override fun create(network: Network): NeuronCollection {
+            require(numNeurons > 0) { "A neuron collection needs 1 or more neurons." }
+            return NeuronCollection(List(numNeurons) { Neuron() }).also {
+                it.layout = layout
+                it.applyLayout()
+            }
         }
     }
 }

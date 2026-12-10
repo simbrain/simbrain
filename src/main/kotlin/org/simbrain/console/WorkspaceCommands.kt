@@ -1,8 +1,9 @@
 /**
  * The commands available at the Simbrain command line. To add one, add a `command` block to [workspaceCommands].
  *
- * The kinds of network model that `add` can make come from [networkModelTypes], apart from the few that are added by
- * a count. A kind of model is made available by listing it there, not by changing `add`.
+ * The kinds of network model that `add` can make come from [networkModelTypes], apart from loose neurons. A kind of
+ * model is made available by listing it there, not by changing `add`, and its settings are read from its template, so
+ * the command line takes what its creation dialog shows.
  *
  * A command that changes what is in a network records how to take the change back on the undo stack of the network's
  * canvas, the same stack the GUI records on, so `undo` here and Undo there work through one history in order. A new
@@ -39,7 +40,7 @@ private const val RUN_START_TIMEOUT_MS = 5000L
 private const val BYTES_PER_PROPERTY_CHANGE = 64L
 private const val RELAYED = "This window closes when the workspace is replaced, so this is running in the Terminal tab " +
         "at the bottom of the desktop, which stays open."
-private val NEURON_TYPE_WORDS = listOf("neurons", "collection", "array")
+private val NEURON_WORDS = setOf("neuron", "neurons")
 
 /** Short names accepted by add for component types. */
 private val COMPONENT_TYPE_ALIASES = mapOf("net" to "network")
@@ -62,8 +63,8 @@ val tour = listOf(
 val addWalkthrough = Example(
     "Make a network, then add neurons, collections, and arrays, and connect each",
     "add network demo", "cd demo", "add neurons 100", "connect Neuron_* Neuron_* sparse",
-    "add collection 10 label=left", "add collection 10 label=right", "connect left right AllToAll",
-    "add array 10", "add array 5", "connect NeuronArray_1 NeuronArray_2"
+    "add collection numNeurons=10 label=left", "add collection numNeurons=10 label=right", "connect left right AllToAll",
+    "add array numNodes=10", "add array numNodes=5", "connect NeuronArray_1 NeuronArray_2"
 )
 
 /** Examples of `where` conditions, shown by `help where`. */
@@ -85,10 +86,10 @@ val workspaceCommands: CommandRegistry = commands {
     corrections = listOf(
         // in = net1 becomes in=net1
         Correction("""(\s[\w.]+)(?:\s+=\s*|=\s+)(?=\S)""", "$1="),
-        // add 10 neurons becomes add neurons 10
-        Correction("""^add\s+(\d+)\s+(neurons?|collection)\b""", "add $2 $1"),
-        // add neurons 10 to net1 becomes add neurons 10 in=net1
-        Correction("""^(add\s+(?:neurons?|collection)\b.*?)\s+(?:to|into|in)\s+("[^"]*"|\S+)""", "$1 in=$2"),
+        // add 10 neurons becomes add neurons 10, for any type
+        Correction("""^add\s+(\d+)\s+("[^"]*"|[A-Za-z]\w*)""", "add $2 $1"),
+        // add neurons 10 to net1 becomes add neurons 10 in=net1, for any type
+        Correction("""^(add(?:\s+(?:"[^"]*"|[^\s"])+)+?)\s+(?:to|into|in)\s+((?:"[^"]*"|[^\s"])+)""", "$1 in=$2"),
         // clear workspace becomes rm /* force, unless a component is named workspace
         Correction("""^clear\s+workspace$""", "rm /* force"),
         // sim XOR becomes open XOR
@@ -199,7 +200,7 @@ val workspaceCommands: CommandRegistry = commands {
         takesWhere = true,
         examples = listOf(
             Example("Select the neurons in net1", "select net1/Neuron_*"),
-            Example("Make a collection labelled input, then select it by its label", "add collection 3 in=net1 label=input", "select net1/input"),
+            Example("Make a collection labelled input, then select it by its label", "add collection numNeurons=3 in=net1 label=input", "select net1/input"),
             Example("Select the neurons in net1 whose activation is above 0.5", "select net1/* where activation>0.5"),
             Example("Select the synapses in net1", "select net1/* where type=Synapse"),
             Example("Select the neurons in net1 that connect to something", "select net1/* where type=Neuron and fanOut>0"),
@@ -336,16 +337,19 @@ val workspaceCommands: CommandRegistry = commands {
         examples = listOf(
             Example("Add 100 neurons", "add neurons 100"),
             Example("Add 100 neurons and connect them sparsely", "add neurons 100", "connect net1/Neuron_* net1/Neuron_* sparse"),
-            Example("Add three neuron arrays and connect them in a chain", "add array 10", "add array 20", "add array 5",
+            Example("Add three neuron arrays of 50 nodes each", "add array 3 numNodes=50"),
+            Example("Add three neuron arrays of different sizes and connect them in a chain", "add array numNodes=10",
+                "add array numNodes=20", "add array numNodes=5",
                 "connect net1/NeuronArray_1 net1/NeuronArray_2", "connect net1/NeuronArray_2 net1/NeuronArray_3"),
-            Example("Add two collections and connect them all to all", "add collection 10 label=left",
-                "add collection 10 label=right", "connect net1/left net1/right AllToAll"),
+            Example("Add two collections and connect them all to all", "add collection numNeurons=10 label=left",
+                "add collection numNeurons=10 label=right", "connect net1/left net1/right AllToAll"),
             Example("Add a network named net2", "add network net2"),
             Example("Add ten sigmoidal neurons to net1", "add neurons 10 in=net1 updateRule=Sigmoidal"),
             Example("Go into net1, then add neurons to it", "cd net1", "add neurons 10"),
             Example("Add five neurons with random activations", "add neurons 5 in=net1 activation=rand()"),
-            Example("Add a collection of five neurons in a line, labelled input", "add collection 5 in=net1 label=input layout=line"),
+            Example("Add a collection of five neurons in a line, labelled input", "add collection numNeurons=5 in=net1 label=input layout=line"),
             Example("Add a Hopfield network of 16 neurons laid out in a line", "add hopfield numNeurons=16 layout=line"),
+            Example("Add two Hopfield networks", "add hopfield 2"),
             Example("Add a tensor layer with three channels, labelled image", "add tensor height=8 width=8 channels=3 label=image"),
             Example("Add a simple recurrent network to net1", "add srn in=net1 nin=4 nhidden=6 nout=2"),
             Example("Add a backprop network by the size of each layer, from input to output", "add backprop layers=4,6,2"),
@@ -353,25 +357,28 @@ val workspaceCommands: CommandRegistry = commands {
             Example("Build the layers of a convolutional network one at a time, each from the one before",
                 "add tensor height=8 width=8 label=image", "add conv from=net1/image numFilters=4 label=features",
                 "add pool from=net1/features label=pooled", "add flatten from=net1/pooled label=flat",
-                "add array 3 from=net1/flat"),
+                "add array from=net1/flat numNodes=3"),
             Example("Add a whole convolutional network from a preset, for 28 by 28 images and 10 classes",
                 "add cnn preset=lenet height=28 width=28 outputs=10"),
             Example("Add a time series plot named plot2", "add timeseries plot2"),
             Example("Build a small network from scratch and give it random activations", "add network demo", "add neurons 10 in=demo", "set demo/Neuron_* activation=rand()")
         ),
-        usage = "add <type> [count or name] [in=path] [from=path] [layout=type] [key=value ...]",
-        description = "Add neurons, a collection, a neuron array, another kind of network model, or a component. The " +
-                "number after collection or array is its size. Other network models take their settings by name, and " +
-                "Tab after the type lists them. A conv, pool or flatten layer starts from a model that is already " +
-                "there, given as from=, and is connected to it; so does an array given from=. net is short for network.",
+        usage = "add <type> [count or name] [in=path] [from=path] [key=value ...]",
+        description = "Add neurons, another kind of network model, or a component. A number after the type is how " +
+                "many to add. A model takes the settings of its creation dialog by name, and Tab after the type lists " +
+                "them; in a setting, i is the position of the model from 0 among those added. Loose neurons take " +
+                "layout= as well. A conv, pool or flatten layer starts from a model that is already there, given as " +
+                "from=, and is connected to it; so does an array given from=. A word after the type of a component " +
+                "is its name. net is short for network.",
         completer = { prior, partial ->
-            val templateType = prior.firstOrNull()?.let(::templateType)
-            val attachedTypes = prior.firstOrNull()?.let(::attachedTypes).orEmpty()
-            val startsFromAnother = attachedTypes.isNotEmpty() && (templateType == null || fromPath(prior) != null)
+            val typeWord = prior.firstOrNull()?.let { typeNamed(it) }
+            val templateType = typeWord?.let(::templateType)
+            val attachedTypes = typeWord?.let(::attachedTypes).orEmpty()
             // in= and from= are not used together, and a kind that only starts from another never takes in=
-            val standsAlone = templateType != null || prior.firstOrNull()?.let(::normalized) in ARRAY_WORDS
-            val takesIn = fromPath(prior) == null && (attachedTypes.isEmpty() || standsAlone)
-            val takesFrom = attachedTypes.isNotEmpty() && prior.none { it.startsWith("in=", ignoreCase = true) }
+            val takesIn = fromPath(prior) == null && (attachedTypes.isEmpty() || templateType != null)
+            // What starts from another model is added one at a time, so from= is not used with a count either
+            val takesFrom = attachedTypes.isNotEmpty() && prior.none { it.startsWith("in=", ignoreCase = true) } &&
+                    Arguments.parse(prior.drop(1)).words.isEmpty()
             when {
                 prior.isEmpty() -> wordCandidates(addableTypes(), partial)
                 partial.startsWith("in=", ignoreCase = true) ->
@@ -379,20 +386,22 @@ val workspaceCommands: CommandRegistry = commands {
                     else wordCandidates(networkComponents.map { it.name }, partial.substringAfter("=")).map { Candidate("in=${it.text}") }
                 partial.startsWith("from=", ignoreCase = true) ->
                     if (!takesFrom) emptyList() else sourceCandidates(attachedTypes, partial)
-                startsFromAnother -> attachedSettingCandidates(attachedTypes, prior, partial)
-                templateType != null -> settingCandidates(templateType.newTemplate(), MODEL_OPTIONS, prior, partial)
+                attachedTypes.isNotEmpty() && (templateType == null || fromPath(prior) != null) ->
+                    attachedSettingCandidates(attachedTypes, prior, partial)
+                templateType != null ->
+                    settingCandidates(templateType.newTemplate(), MODEL_OPTIONS + listOfNotNull("from".takeIf { takesFrom }), prior, partial)
                 else -> emptyList()
             }
         }
     ) { args ->
         val parsed = Arguments.parse(args)
-        val type = parsed.words.firstOrNull() ?: fail("Usage: add <type> [count or name]. Types: ${addableTypes().joinToString(", ")}")
+        val type = typeNamed(
+            parsed.words.firstOrNull() ?: fail("Usage: add <type> [count or name]. Types: ${addableTypes().joinToString(", ")}")
+        )
         val attachedTypes = attachedTypes(type)
         when {
             fromKey(parsed.options) != null -> addFromSource(type, attachedTypes, parsed)
-            normalized(type) in setOf("neuron", "neurons") -> addNeurons(parsed)
-            normalized(type) == "collection" -> addCollection(parsed)
-            normalized(type) in ARRAY_WORDS -> addArray(parsed)
+            normalized(type) in NEURON_WORDS -> addNeurons(parsed)
             else -> templateType(type)?.let { addFromTemplate(it, parsed) }
                 ?: attachedTypes.firstOrNull()?.let {
                     fail("${it.typeName} starts from ${it.sourceLabel}: add ${it.typeName} from=<path>")
@@ -411,10 +420,10 @@ val workspaceCommands: CommandRegistry = commands {
             Example("Connect the neurons in net1 sparsely, with 30% of the possible connections", "connect net1/Neuron_* net1/Neuron_* sparse connectionDensity=0.3"),
             Example("Connect each neuron in net1 to one other neuron", "connect net1/Neuron_* net1/Neuron_* FixedDegree degree=1"),
             Example("Connect every neuron in net1 to every one, including itself", "connect net1/Neuron_* net1/Neuron_* AllToAll allowSelfConnection=true"),
-            Example("Make two collections and join them with a synapse group", "add collection 3 in=net1 label=left", "add collection 3 in=net1 label=right", "connect net1/left net1/right"),
-            Example("Add two neuron arrays and join them with a weight matrix", "add array 10 in=net1", "add array 5 in=net1",
+            Example("Make two collections and join them with a synapse group", "add collection numNeurons=3 in=net1 label=left", "add collection numNeurons=3 in=net1 label=right", "connect net1/left net1/right"),
+            Example("Add two neuron arrays and join them with a weight matrix", "add array numNodes=10 in=net1", "add array numNodes=5 in=net1",
                 "connect net1/NeuronArray_1 net1/NeuronArray_2"),
-            Example("Make two collections and join them sparsely", "add collection 5 in=net1 label=left", "add collection 5 in=net1 label=right", "connect net1/left net1/right sparse connectionDensity=0.5")
+            Example("Make two collections and join them sparsely", "add collection numNeurons=5 in=net1 label=left", "add collection numNeurons=5 in=net1 label=right", "connect net1/left net1/right sparse connectionDensity=0.5")
         ),
         usage = "connect <source> <target> [strategy] [key=value ...]",
         description = "Connect neurons or collections, or join neuron arrays with weight matrices. Strategies: " +
@@ -1053,17 +1062,33 @@ private fun CommandShell.conditionCandidates(args: List<String>, prior: List<Str
 }
 
 private fun CommandShell.addableTypes(): List<String> =
-    (NEURON_TYPE_WORDS + networkModelTypes.map { it.typeName } + attachedModelTypes.map { it.typeName }).distinct() +
+    (listOf("neurons") + networkModelTypes.map { it.typeName } + attachedModelTypes.map { it.typeName }).distinct() +
             workspace.componentFactory.workspaceComponentTypes.map { normalized(it) }.sorted()
 
-private val ARRAY_WORDS = setOf("array", "arrays", "neuronarray")
+/** The type of component that [word] names in full, as the component factory knows it, or null. */
+private fun CommandShell.componentType(word: String): String? {
+    val wanted = normalized(COMPONENT_TYPE_ALIASES[normalized(word)] ?: word)
+    return workspace.componentFactory.workspaceComponentTypes.firstOrNull { normalized(it) == wanted }
+}
+
+/**
+ * The type that [word] names for add: the word itself, or the word without the s of a plural when only that names
+ * something to add, as arrays does.
+ */
+private fun CommandShell.typeNamed(word: String): String {
+    fun names(candidate: String) = normalized(candidate) in NEURON_WORDS || templateType(candidate) != null ||
+            attachedTypes(candidate).isNotEmpty() || componentType(candidate) != null
+    val singular = word.dropLast(1)
+    return if (word.endsWith("s", ignoreCase = true) && !names(word) && names(singular)) singular else word
+}
 
 /**
  * The kinds of model that [word] names among those that start from a model already in the network, by the name of the
- * kind or its label in full. More than one kind can share a name and differ in what they start from.
+ * kind or its label in full, or by a name of the kind that stands alone, as array is for both. More than one kind
+ * can share a name and differ in what they start from.
  */
 private fun attachedTypes(word: String): List<AttachedModelType<*>> {
-    val wanted = normalized(word).let { if (it in ARRAY_WORDS) "array" else it }
+    val wanted = templateType(word)?.typeName ?: normalized(word)
     return attachedModelTypes.filter { it.typeName == wanted || normalized(it.label) == wanted }
 }
 
@@ -1082,13 +1107,11 @@ private fun CommandShell.sourceCandidates(types: List<AttachedModelType<*>>, par
 
 /**
  * The kind of model that [word] names and that add makes from a template, by the name of the kind or its label in
- * full. A neuron array is not one of them: it is added by its size.
+ * full.
  */
 private fun templateType(word: String): NetworkModelType? {
     val wanted = normalized(word)
-    return networkModelTypes.firstOrNull {
-        it.typeName !in NEURON_TYPE_WORDS && (it.typeName == wanted || normalized(it.label) == wanted)
-    }
+    return networkModelTypes.firstOrNull { it.typeName == wanted || normalized(it.label) == wanted }
 }
 
 private fun settableProperties(template: EditableObject) = editablePropertiesOf(template).filterNot { it.displayOnly }
@@ -1109,12 +1132,19 @@ private val MODEL_OPTIONS = listOf("label", "in")
  * Apply to [template] the options that are settings of it, in the order given. Each is looked up as it is reached,
  * since an earlier option can change what a later one refers to, as layout=line does for layout.spacing.
  *
+ * @param index the position, from 0, of the model the template is for among the [count] being added
  * @return the options that are not settings of the template
  */
-private fun applySettings(template: EditableObject, options: Map<String, String>): Map<String, String> {
+private fun applySettings(
+    template: EditableObject,
+    options: Map<String, String>,
+    index: Int = 0,
+    count: Int = 1
+): Map<String, String> {
     val others = linkedMapOf<String, String>()
+    val context = ExpressionContext(index, count) { propertyValue(template, it) }
     for ((key, value) in options) {
-        if (findProperty(template, key) != null) assign(template, key, value) else others[key] = value
+        if (findProperty(template, key) != null) assign(template, key, value, context) else others[key] = value
     }
     return others
 }
@@ -1145,29 +1175,55 @@ private fun settingCandidates(
 }
 
 /**
- * Add a model of a kind that is made from a template. An option that names a setting of the template goes to the
- * template, and any other is a property of the model once it is made, such as its label.
+ * Add models of a kind that is made from a template, as many as the number after the type says. An option that names
+ * a setting of the template goes to the template, and any other is a property of the model once it is made, such as
+ * its label. Each model has a template of its own, so that no two share what a setting holds, such as a layout.
  */
 private suspend fun CommandShell.addFromTemplate(type: NetworkModelType, arguments: Arguments): String {
-    val template = type.newTemplate()
-    val settings = "Settings, with their defaults: ${settingsOf(template)}. A label and other properties of the " +
-            "model itself can be given too."
-    if (arguments.words.size > 1) fail("${type.typeName} takes its settings by name, as in key=value. $settings")
+    val settings = "Settings, with their defaults: ${settingsOf(type.newTemplate())}. A label and other properties of " +
+            "the model itself can be given too."
+    val count = countFrom(arguments.words.drop(1), "${type.typeName} takes its settings by name, as in key=value. $settings")
     val options = arguments.options.toMutableMap()
     val network = targetNetwork(options.remove("in"))
-    val modelOptions = applySettings(template, options)
-    val model = try {
-        template.create(network)
-    } catch (e: IllegalArgumentException) {
-        fail(e.message ?: "The ${type.label} could not be created.")
-    } catch (e: IllegalStateException) {
-        fail(e.message ?: "The ${type.label} could not be created.")
+    val models = List(count) { index ->
+        // Each can be a whole subnetwork, so a long run of them has to be stoppable
+        currentCoroutineContext().ensureActive()
+        val template = type.newTemplate()
+        val modelOptions = applySettings(template, options, index, count)
+        val model = try {
+            template.create(network)
+        } catch (e: IllegalArgumentException) {
+            fail(e.message ?: "The ${type.label} could not be created.")
+        } catch (e: IllegalStateException) {
+            fail(e.message ?: "The ${type.label} could not be created.")
+        }
+        modelOptions.keys.firstOrNull { !hasOption(model, it) }?.let { fail("${type.typeName} has no setting $it. $settings") }
+        modelOptions.forEach { (key, value) -> assignOption(model, key, value, index, count) }
+        model
     }
-    modelOptions.keys.firstOrNull { findProperty(model, it) == null }
-        ?.let { fail("${type.typeName} has no setting $it. $settings") }
-    modelOptions.forEach { (key, value) -> assign(model, key, value) }
-    addModels(network, listOf(model), "Add ${type.label}")
-    return "Added ${model.id}."
+    addModels(network, models, "Add ${type.label}" + if (count > 1) " ($count)" else "")
+    return "Added ${describeRange(models.map { it.id.orEmpty() })}."
+}
+
+/** Whether [key] is a property of [model], or, for a neuron collection, of its neurons. */
+private fun hasOption(model: NetworkModel, key: String): Boolean = findProperty(model, key) != null ||
+        (model is NeuronCollection && model.neuronList.firstOrNull()?.let { findProperty(it, key) } != null)
+
+/**
+ * Set a property of a new model. What a neuron collection does not have itself is set on each of its neurons, where
+ * i is the position of the neuron in the collection.
+ *
+ * @param index the position of the model, from 0, among the [count] being added
+ */
+private fun assignOption(model: NetworkModel, key: String, value: String, index: Int, count: Int) {
+    if (model is NeuronCollection && findProperty(model, key) == null) {
+        val neurons = model.neuronList
+        neurons.forEachIndexed { at, neuron ->
+            assign(neuron, key, value, ExpressionContext(at, neurons.size) { propertyValue(neuron, it) })
+        }
+    } else {
+        assign(model, key, value, ExpressionContext(index, count) { propertyValue(model, it) })
+    }
 }
 
 /** Completion for a kind of model that starts from another: from= first, and once that is given, the settings. */
@@ -1178,20 +1234,18 @@ private fun CommandShell.attachedSettingCandidates(
 ): List<Candidate> {
     val source = fromPath(prior)?.let { resolveQuietly(it).singleOrNull() }
     if (source == null) {
-        val canGiveFrom = "=" !in partial && prior.none { it.startsWith("in=", ignoreCase = true) }
+        val canGiveFrom = "=" !in partial && prior.none { it.startsWith("in=", ignoreCase = true) } &&
+                Arguments.parse(prior.drop(1)).words.isEmpty()
         return if (canGiveFrom) looseMatches(listOf("from"), partial).map { Candidate(it, "=") } else emptyList()
     }
     val creation = types.firstNotNullOfOrNull { it.startingFrom(source.value) } ?: return emptyList()
-    val candidates = settingCandidates(creation.template, listOf("label"), prior, partial)
-    // A size given as a word is the size of the array, and the command refuses the setting for it as well
-    val sizeGiven = Arguments.parse(prior.drop(1)).words.isNotEmpty()
-    return if (sizeGiven) candidates.filterNot { normalized(it.text.substringBefore("=")) == "numnodes" } else candidates
+    return settingCandidates(creation.template, listOf("label"), prior, partial)
 }
 
 /**
  * Add a model of a kind that starts from one already in the network, given as from=, with what connects the two. As
  * for other kinds, an option that names a setting of the template goes to the template and any other is a property
- * of the new model.
+ * of the new model. One is added at a time, since each would go in the same place beside the source.
  *
  * @param typeWord the kind as it was typed
  * @param types the kinds of that name, which differ in what they start from
@@ -1216,16 +1270,9 @@ private suspend fun CommandShell.addFromSource(
         if (it.isEmpty()) "It has no settings, though a label and other properties of the model itself can be given."
         else "Settings, with their defaults: $it. A label and other properties of the model itself can be given too."
     }
-    val sizeProperty = findProperty(template, "numNodes").takeIf { type.typeName == "array" }
-    if (sizeProperty != null && arguments.words.size > 1) {
-        // An array is added by its size wherever it comes from
-        val size = countFrom(arguments.words.drop(1))
-        if (options.keys.any { findProperty(template, it)?.name == sizeProperty.name }) {
-            fail("Give the size of the array once, as a number or as ${sizeProperty.name}=.")
-        }
-        assign(template, sizeProperty.name, size.toString())
-    } else if (arguments.words.size > 1) {
-        fail("${type.typeName} takes its settings by name, as in key=value. $settings")
+    if (arguments.words.size > 1) {
+        fail("What starts from another model is added one at a time, so from= takes no count. ${type.typeName} takes " +
+                "its settings by name, as in key=value. $settings")
     }
     val modelOptions = applySettings(template, options)
     // Making the models hooks them to the source, so they are made only once nothing can change the network, and
@@ -1283,14 +1330,21 @@ private suspend fun CommandShell.addModels(network: Network, models: List<Networ
  */
 private suspend fun addUnrecorded(network: Network, models: List<NetworkModel>): List<NetworkModel> {
     val added = mutableListOf<NetworkModel>()
-    models.mapNotNull { model -> network.addNetworkModelAsync(model)?.also { added += model } }.awaitAll()
+    models.flatMap { network.addModelWithParts(it) }.map { (model, pending) -> pending.also { added += model } }.awaitAll()
     return added
 }
 
-private fun countFrom(words: List<String>): Int {
-    if (words.size > 1) fail("Expected a count.")
+/**
+ * How many to add: the one word after the type, or 1 if there is none.
+ *
+ * @param otherwise what to say besides, when the words are not a count, about what the type takes instead
+ */
+private fun countFrom(words: List<String>, otherwise: String? = null): Int {
+    val besides = otherwise?.let { " $it" }.orEmpty()
+    if (words.size > 1) fail("Expected one number, for how many to add.$besides")
     val word = words.firstOrNull() ?: return 1
-    return word.toIntOrNull()?.takeIf { it > 0 } ?: fail("Count must be a positive whole number: $word")
+    return word.toIntOrNull()?.takeIf { it > 0 }
+        ?: fail("Count must be a positive whole number: $word" + if (otherwise == null) "" else ".$besides")
 }
 
 private fun layoutFrom(word: String?): Layout {
@@ -1316,54 +1370,28 @@ private suspend fun CommandShell.addNeurons(arguments: Arguments): String {
     return "Added ${describeRange(neurons.map { it.id.orEmpty() })}."
 }
 
-private suspend fun CommandShell.addCollection(arguments: Arguments): String {
-    val options = arguments.options.toMutableMap()
-    val network = targetNetwork(options.remove("in"))
-    val layout = layoutFrom(options.remove("layout"))
-    val neurons = List(countFrom(arguments.words.drop(1))) { Neuron() }
-    val collection = NeuronCollection(neurons)
-    for ((key, value) in options) {
-        if (findProperty(collection, key) != null) {
-            assign(collection, key, value)
-        } else {
-            neurons.forEachIndexed { index, neuron ->
-                assign(neuron, key, value, ExpressionContext(index, neurons.size) { propertyValue(neuron, it) })
-            }
-        }
-    }
-    addModels(network, neurons + collection, "Add neuron collection of ${neurons.size}")
-    collection.layout = layout
-    collection.applyLayout()
-    return "Added ${collection.id} with ${neurons.size} neuron(s)."
-}
-
-private suspend fun CommandShell.addArray(arguments: Arguments): String {
-    val options = arguments.options.toMutableMap()
-    val network = targetNetwork(options.remove("in"))
-    val array = NeuronArray(countFrom(arguments.words.drop(1)))
-    options.forEach { (key, value) -> assign(array, key, value) }
-    addModels(network, listOf(array), "Add neuron array of ${array.size}")
-    return "Added ${array.id} with ${array.size} node(s)."
-}
-
 private fun describeRange(ids: List<String>) = if (ids.size > 1) "${ids.first()} to ${ids.last()}" else ids.first()
 
+/** Add components of [type]. The word after the type is how many, if it is a number, and otherwise the name of one. */
 private fun CommandShell.addComponent(type: String, arguments: Arguments): String {
-    val types = workspace.componentFactory.workspaceComponentTypes.associateBy { it }
-    val factoryName = try {
-        chooseOption(types, COMPONENT_TYPE_ALIASES[normalized(type)] ?: type, "type")
-    } catch (e: CommandException) {
-        fail("Unknown type: $type. Types: ${addableTypes().joinToString(", ")}")
-    }
-    if (arguments.words.size > 2) fail("Expected one name. Put names containing spaces in quotes.")
-    val name = arguments.words.getOrNull(1).orEmpty()
+    val factoryName = componentType(type) ?: fail("Unknown type: $type. Types: ${addableTypes().joinToString(", ")}")
+    if (arguments.words.size > 2) fail("Expected a name, or a number for how many to add. Put names containing spaces in quotes.")
+    val word = arguments.words.getOrNull(1).orEmpty()
+    val count = if (word.toIntOrNull() != null) countFrom(listOf(word)) else 1
+    val name = if (word.toIntOrNull() != null) "" else word
     if ("/" in name) fail("Names can't contain /.")
     if (name.isNotEmpty() && workspace.getComponent(name) != null) fail("There is already a component named $name.")
-    val component = workspace.componentFactory.newWorkspaceComponent(factoryName)
-    component.name = name
-    arguments.options.forEach { (key, value) -> assign((component as? NetworkComponent)?.network ?: component, key, value) }
-    workspace.addWorkspaceComponent(component)
-    return "Added ${component.name}."
+    val added = List(count) { index ->
+        val component = workspace.componentFactory.newWorkspaceComponent(factoryName)
+        component.name = name
+        val target = (component as? NetworkComponent)?.network ?: component
+        arguments.options.forEach { (key, value) ->
+            assign(target, key, value, ExpressionContext(index, count) { propertyValue(target, it) })
+        }
+        workspace.addWorkspaceComponent(component)
+        component.name
+    }
+    return "Added ${added.joinToString(", ")}."
 }
 
 private suspend fun CommandShell.connect(arguments: Arguments): String {

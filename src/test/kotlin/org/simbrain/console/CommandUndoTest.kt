@@ -325,11 +325,11 @@ class CommandUndoTest {
     fun `undo removes a collection with its neurons and redo restores its members`() {
         val canvas = shellWithCanvas()
         val (shell, network) = canvas.shell to canvas.network
-        shell.run("add collection 4 in=net1 label=input")
+        shell.run("add collection numNeurons=4 in=net1 label=input")
         val added = network.getModels<NeuronCollection>().single()
         val members = added.neuronList.toList()
 
-        assertEquals("Undid: Add neuron collection of 4", shell.run("undo"))
+        assertEquals("Undid: Add neuron collection", shell.run("undo"))
         assertEquals(0, network.allModels.size)
 
         shell.run("redo")
@@ -341,11 +341,31 @@ class CommandUndoTest {
     }
 
     @Test
+    fun `several models added by one command are undone and redone together`() {
+        val canvas = shellWithCanvas()
+        val (shell, network) = canvas.shell to canvas.network
+        shell.run("add collection 2 numNeurons=3 in=net1")
+        shell.run("add hopfield 3 in=net1")
+        assertEquals(3, network.allModels.filterIsInstance<Hopfield>().size)
+
+        assertEquals("Undid: Add Hopfield network (3)", shell.run("undo"))
+        assertEquals(0, network.allModels.filterIsInstance<Hopfield>().size)
+        assertEquals(2, network.getModels<NeuronCollection>().size)
+
+        assertEquals("Undid: Add neuron collection (2)", shell.run("undo"))
+        assertEquals(0, network.allModels.size)
+
+        shell.run("redo")
+        assertEquals(2, network.getModels<NeuronCollection>().size)
+        assertEquals(6, network.getModels<Neuron>().size)
+    }
+
+    @Test
     fun `undo removes the synapse group that connect made between collections and redo restores it`() {
         val canvas = shellWithCanvas()
         val (shell, network) = canvas.shell to canvas.network
-        shell.run("add collection 3 in=net1 label=left")
-        shell.run("add collection 3 in=net1 label=right")
+        shell.run("add collection numNeurons=3 in=net1 label=left")
+        shell.run("add collection numNeurons=3 in=net1 label=right")
         shell.run("connect net1/left net1/right")
         assertEquals(9, network.getModels<SynapseGroup>().single().synapses.size)
 
@@ -361,8 +381,8 @@ class CommandUndoTest {
     fun `undo removes the weight matrix that connect made between arrays and redo restores it`() {
         val canvas = shellWithCanvas()
         val (shell, network) = canvas.shell to canvas.network
-        shell.run("add array 4 in=net1")
-        shell.run("add array 2 in=net1")
+        shell.run("add array numNodes=4 in=net1")
+        shell.run("add array numNodes=2 in=net1")
         shell.run("connect net1/NeuronArray_1 net1/NeuronArray_2")
         val matrix = network.getModels<WeightMatrix>().single()
 
@@ -374,7 +394,7 @@ class CommandUndoTest {
         assertTrue(matrix in network.getModels<NeuronArray>().first { it.id == "NeuronArray_1" }.outgoingConnectors)
 
         shell.run("undo")
-        assertEquals("Undid: Add neuron array of 2", shell.run("undo"))
+        assertEquals("Undid: Add neuron array", shell.run("undo"))
         assertEquals(listOf("NeuronArray_1"), network.ids(NeuronArray::class.java))
     }
 

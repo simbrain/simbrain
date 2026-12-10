@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.simbrain.network.core.*
+import org.simbrain.network.layouts.LineLayout
+import org.simbrain.network.subnetworks.Hopfield
 import org.simbrain.util.point
 import java.awt.geom.Rectangle2D
 
@@ -207,6 +209,47 @@ class PlacementManagerTest {
         assertEquals(na1.location.y, na2.location.y, .01)
         assertTrue(na2.location.x > na1.location.x)
         assertTrue(!na1.footprint().createIntersection(na2.footprint()).let { it.width > 1 && it.height > 1 })
+    }
+
+    @Test
+    fun `test subnetworks that hold neuron collections are placed side by side without overlapping`() {
+        val net = Network()
+        net.placementManager.insertionPoint = point(100.0, 50.0)
+        val added = List(3) { Hopfield(9).also { net.addNetworkModelAsync(it) } }
+        val centers = added.map { it.location }
+        assertEquals(100.0, centers[0].x, .01)
+        assertEquals(50.0, centers[0].y, .01)
+        val width = added[0].footprint().width
+        assertEquals(100.0 + width, centers[1].x, .01)
+        assertEquals(100.0 + 2 * width, centers[2].x, .01)
+        assertEquals(50.0, centers[2].y, .01)
+    }
+
+    @Test
+    fun `test a collection added with its neurons is placed as a group and keeps its layout`() {
+        val net = Network()
+        net.addPlacedNeuron()
+        val collections = List(2) {
+            NeuronCollection(List(4) { Neuron() }).apply {
+                layout = LineLayout()
+                applyLayout()
+            }
+        }
+        val spacing = collections.map { collection -> collection.neuronList.map { it.x - collection.neuronList[0].x } }
+        val added = collections.flatMap { net.addModelWithParts(it) }.map { it.first }
+        assertEquals(collections.flatMap { it.neuronList + it }, added)
+        assertEquals(11, net.allModels.size)
+        collections.zip(spacing).forEach { (collection, before) ->
+            assertEquals(before, collection.neuronList.map { it.x - collection.neuronList[0].x })
+            assertEquals(1, collection.neuronList.map { it.y }.distinct().size)
+        }
+        val footprints = net.allModels.filter { it is NeuronCollection || it.id == "Neuron_1" }
+            .map { (it as LocatableModel).footprint() }
+        footprints.forEachIndexed { i, one ->
+            footprints.drop(i + 1).forEach { other ->
+                assertTrue(one.createIntersection(other).let { it.width <= 1 || it.height <= 1 }, "$one overlaps $other")
+            }
+        }
     }
 
     @Test

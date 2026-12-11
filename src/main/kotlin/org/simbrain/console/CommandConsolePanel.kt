@@ -3,7 +3,8 @@
  * typed. Everything before the input is read-only, and output from a command that finishes later is inserted above the
  * prompt, so it never lands in the middle of what is being typed. Commands run off the event thread. Lines pasted
  * together run one after another until one fails, and the rest are then listed instead of run. Lines entered go into a
- * [CommandHistory], which the up arrow steps back through and Ctrl+R searches.
+ * [CommandHistory], which the up arrow steps back through and Ctrl+R searches. Cmd+F, or Ctrl+F off the Mac, opens a
+ * [FindBar] over the transcript.
  */
 package org.simbrain.console
 
@@ -26,6 +27,7 @@ import org.simbrain.util.Theme
 import org.simbrain.util.Utils
 import org.simbrain.util.swingDispatcher
 import org.simbrain.util.swingInvokeLater
+import org.simbrain.util.widgets.FindBar
 import org.simbrain.workspace.Workspace
 import org.simbrain.workspace.gui.SimbrainDesktop
 import java.awt.BorderLayout
@@ -121,6 +123,9 @@ class CommandConsolePanel(
 
     private var inputStart = 0
 
+    /** Searches the transcript, and not the status line, prompt or input, which change too often to hold a match. */
+    internal val findBar = FindBar(textPane) { document.getText(0, statusStart) }
+
     @Volatile
     private var runningJob: Job? = null
 
@@ -138,6 +143,8 @@ class CommandConsolePanel(
 
     init {
         add(JScrollPane(textPane).apply { border = BorderFactory.createEmptyBorder() }, BorderLayout.CENTER)
+        add(findBar, BorderLayout.NORTH)
+        findBar.bindOpenShortcut(this)
         document.documentFilter = InputFilter()
         writePrompt()
         insertOutput(
@@ -150,13 +157,20 @@ class CommandConsolePanel(
         bindKey("UP", "console-previous") { moveThroughHistory(-1) }
         bindKey("DOWN", "console-next") { moveThroughHistory(1) }
         bindKey("TAB", "console-complete") { completeInput() }
-        bindKey("ESCAPE", "console-cancel") { if (search != null) endSearch(keepMatch = false) else cancelRunning() }
+        bindKey("ESCAPE", "console-cancel") {
+            when {
+                search != null -> endSearch(keepMatch = false)
+                findBar.isOpen -> findBar.close()
+                else -> cancelRunning()
+            }
+        }
         bindKey("ctrl C", "console-interrupt") { interrupt() }
         bindKey("ctrl R", "console-search") { searchHistory() }
         val deletePrevious = textPane.actionMap.get(DefaultEditorKit.deletePrevCharAction)
         bindKey("BACK_SPACE", "console-backspace") {
             val current = search
             if (current == null) {
+                caretToInputIfAbove()
                 deletePrevious.actionPerformed(ActionEvent(textPane, ActionEvent.ACTION_PERFORMED, ""))
             } else {
                 setSearchQuery(current.query.dropLast(1))
@@ -322,8 +336,19 @@ class CommandConsolePanel(
             textPane.replaceSelection("")
             return
         }
+        caretToInputIfAbove()
         val caret = textPane.caretPosition
         if (caret > inputStart) document.remove(inputStart, caret - inputStart)
+    }
+
+    /**
+     * Before a key that deletes input: a caret left in the transcript, by a click or by the find bar, goes to the end
+     * of the input, where typing with it up there goes too.
+     */
+    private fun caretToInputIfAbove() {
+        if (textPane.selectionStart == textPane.selectionEnd && textPane.caretPosition < inputStart) {
+            textPane.caretPosition = document.length
+        }
     }
 
     private fun moveThroughHistory(step: Int) {
@@ -465,6 +490,7 @@ class CommandConsolePanel(
             shiftFromStatus(offset - statusStart)
             trimTranscript()
         }
+        findBar.refresh()
         scrollToInput()
     }
 
@@ -522,9 +548,12 @@ class CommandConsolePanel(
             edit { document.remove(0, removed) }
             shiftFromStatus(-removed)
         }
+        findBar.refresh()
     }
 
+    /** Not while the find bar is open, when the view is on a match that new output shouldn't scroll away from. */
     private fun scrollToInput() {
+        if (findBar.isOpen) return
         SwingUtilities.invokeLater {
             textPane.modelToView2D(document.length)?.bounds?.let(textPane::scrollRectToVisible)
         }

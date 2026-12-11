@@ -786,7 +786,8 @@ val workspaceCommands: CommandRegistry = commands {
                     "examples and tour give lines to paste in.\n" +
                     "Paths: net1/Neuron_1, .. up, / workspace, * ? match, ** any depth, {1..5} range, @ GUI selection.\n" +
                     "Numbers can be expressions, as in rand()*10 (help set). | grep <text> filters output.\n" +
-                    "Tab completes. Up arrow recalls earlier lines, Ctrl+R searches them. Ctrl+C or Esc cancels."
+                    "Tab completes. Up arrow recalls earlier lines, Ctrl+R searches them. Ctrl+C or Esc cancels.\n" +
+                    "Cmd+F, or Ctrl+F off the Mac, finds text in what is shown here."
         } else if (args.first() == "where") {
             whereHelp(registry)
         } else {

@@ -522,4 +522,89 @@ class CommandConsolePanelTest {
         assertTrue(text.startsWith("Stopped here. 12 pasted lines were not run:\n  ls 0\n"), text)
         assertTrue(text.endsWith("  ls 9\n  ... and 2 more"), text)
     }
+
+    @Test
+    fun `the find bar counts matches in the transcript and not in the input`() {
+        val panel = panel()
+        panel.enter("ls", "net1\n")
+        panel.type("ls net1")
+        onEdt {
+            panel.findBar.open()
+            panel.findBar.field.text = "net1"
+        }
+        assertEquals("1 / 1", onEdt { panel.findBar.countLabel.text })
+    }
+
+    @Test
+    fun `output arriving while the find bar is open is searched and leaves the caret in the input`() {
+        val panel = panel()
+        panel.type("partial")
+        onEdt {
+            panel.findBar.open()
+            panel.findBar.field.text = "late"
+        }
+        assertEquals("No results", onEdt { panel.findBar.countLabel.text })
+        onEdt { panel.insertOutput("late output") }
+        onEdt { }
+        assertEquals("1 / 1", onEdt { panel.findBar.countLabel.text })
+        assertEquals(onEdt { panel.textPane.document.length }, onEdt { panel.textPane.caretPosition })
+        panel.type("ly")
+        assertTrue(panel.text.endsWith("late output\n> partially"), panel.text)
+    }
+
+    @Test
+    fun `typing after going to a match goes to the input`() {
+        val panel = panel()
+        panel.enter("ls", "net1\n")
+        onEdt {
+            panel.findBar.open()
+            panel.findBar.field.text = "net1"
+        }
+        assertTrue(onEdt { panel.textPane.caretPosition } < panel.text.lastIndexOf("> "))
+        panel.type("ls")
+        assertTrue(panel.text.endsWith("net1\n> ls"), panel.text)
+    }
+
+    @Test
+    fun `backspace and ctrl u after closing the find bar on a match delete from the end of the input`() {
+        val panel = panel()
+        panel.enter("ls", "net1\n")
+        panel.type("ls net1x")
+        onEdt {
+            panel.findBar.open()
+            panel.findBar.field.text = "net1"
+            panel.findBar.close()
+        }
+        assertTrue(onEdt { panel.textPane.caretPosition } < panel.text.lastIndexOf("> "))
+        panel.press("console-backspace")
+        assertTrue(panel.text.endsWith("net1\n> ls net1"), panel.text)
+        onEdt { panel.textPane.caretPosition = 0 }
+        panel.press("console-delete-to-start")
+        assertTrue(panel.text.endsWith("net1\n> "), panel.text)
+    }
+
+    @Test
+    fun `clearing the screen clears the matches`() {
+        val panel = panel()
+        panel.enter("ls", "net1\n")
+        onEdt {
+            panel.findBar.open()
+            panel.findBar.field.text = "net1"
+        }
+        panel.type("cls")
+        panel.press("console-enter")
+        runBlocking {
+            withTimeoutOrNull(30_000) {
+                while (onEdt { panel.findBar.countLabel.text } != "No results") delay(5)
+            } ?: fail("Timed out waiting for the matches to clear in:\n${panel.text}")
+        }
+    }
+
+    @Test
+    fun `escape closes the find bar before it cancels anything`() {
+        val panel = panel()
+        onEdt { panel.findBar.open() }
+        panel.press("console-cancel")
+        assertFalse(onEdt { panel.findBar.isOpen })
+    }
 }

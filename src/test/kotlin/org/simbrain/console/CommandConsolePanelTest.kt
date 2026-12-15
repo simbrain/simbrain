@@ -607,4 +607,73 @@ class CommandConsolePanelTest {
         panel.press("console-cancel")
         assertFalse(onEdt { panel.findBar.isOpen })
     }
+    @Test
+    fun `two exclamation marks run the last line again and show it in their place`() {
+        val panel = panel()
+        panel.enter("add neurons 1", "Added Neuron_1.")
+        panel.enter("!!", "> add neurons 1\nAdded Neuron_2.")
+        assertFalse("!!" in panel.text, panel.text)
+    }
+
+    @Test
+    fun `the line a reference stands for is what goes in the history`() {
+        val panel = panel()
+        panel.enter("ls", "net1\n")
+        panel.enter("!! | grep net", "> ls | grep net\nnet1\n")
+        panel.press("console-previous")
+        assertTrue(panel.text.endsWith("\n> ls | grep net"), panel.text)
+    }
+
+    @Test
+    fun `a reference to a line the history lacks is reported and not recorded`() {
+        val panel = panel()
+        panel.enter("ls", "net1\n")
+        panel.enter("!99", "> !99\nThe history has no line 99. Enter history for the numbers.\n")
+        panel.press("console-previous")
+        assertTrue(panel.text.endsWith("\n> ls"), panel.text)
+    }
+
+    @Test
+    fun `a pasted reference stands for the line pasted before it`() {
+        val panel = panel()
+        onEdt { panel.pasteText("add neurons 1\n!!\n") }
+        panel.awaitText("> add neurons 1\nAdded Neuron_2.")
+    }
+
+    @Test
+    fun `a pasted reference to a line the history lacks keeps the lines after it from running`() {
+        val panel = panel()
+        onEdt { panel.pasteText("add neurons 1\n!nope\nadd neurons 5\n") }
+        panel.awaitText(
+            "> !nope\nNo line in the history starts with nope.\nStopped here. 1 pasted line was not run:\n  add neurons 5\n"
+        )
+        assertFalse("Neuron_2" in panel.text, panel.text)
+    }
+
+    @Test
+    fun `tab puts the line a reference stands for in the input without running it`() {
+        val panel = panel()
+        panel.enter("add neurons 1", "Added Neuron_1.")
+        panel.type("!add")
+        panel.press("console-complete")
+        assertTrue(panel.text.endsWith("\n> add neurons 1"), panel.text)
+        assertFalse("Neuron_2" in panel.text, panel.text)
+    }
+
+    @Test
+    fun `tab on a reference to a line the history lacks says so and leaves the input`() {
+        val panel = panel()
+        panel.type("!rm")
+        panel.press("console-complete")
+        assertTrue(panel.text.endsWith("No line in the history starts with rm.\n> !rm"), panel.text)
+    }
+
+    @Test
+    fun `history lists the lines entered with their numbers, itself included`() {
+        val panel = panel()
+        panel.enter("ls", "net1\n")
+        panel.enter("help ls", "List contents")
+        panel.enter("history", "> history\n1  ls\n2  help ls\n3  history\n")
+        panel.enter("history 1", "> history 1\n4  history 1\n")
+    }
 }

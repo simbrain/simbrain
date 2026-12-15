@@ -1621,4 +1621,20 @@ class CommandShellTest {
             shellWithNetwork().run("ls {1..99999}{1..99999}")
         )
     }
+    @Test
+    fun `history lists the lines of its history by number, or the last few`() {
+        val shell = shellWithNetwork()
+        assertEquals("", shell.run("history"))
+        shell.history = CommandHistory().apply { (1..12).forEach { add("ls $it") } }
+        assertTrue(shell.run("history").startsWith(" 1  ls 1\n 2  ls 2\n"), shell.run("history"))
+        assertEquals("11  ls 11\n12  ls 12", shell.run("history 2"))
+        assertEquals(" 2  ls 2\n12  ls 12", shell.run("history | grep 2"))
+        assertEquals(bold("ls 12"), runBlocking { shell.executeStyled("history 1") }.substringAfter("12  "))
+    }
+
+    @Test
+    fun `history takes nothing but a count`() {
+        val shell = shellWithNetwork()
+        listOf("history all", "history 0", "history 1 2").forEach { assertEquals("Usage: history [count]", shell.run(it)) }
+    }
 }

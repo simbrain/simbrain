@@ -210,6 +210,12 @@ class CommandShell(
     /** Called by the `cls` command. */
     var onClearScreen: () -> Unit = {}
 
+    /**
+     * What the `history` command lists: the lines entered at the console this shell runs in, which records them. A
+     * shell without a console has none. Read on the event thread.
+     */
+    var history = CommandHistory()
+
     /** How far the running command has got, if it reports progress. Cleared by whoever starts a command. */
     @Volatile
     var progress: Progress? = null

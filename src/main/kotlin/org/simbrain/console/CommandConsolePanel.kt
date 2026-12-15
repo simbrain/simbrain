@@ -3,8 +3,9 @@
  * typed. Everything before the input is read-only, and output from a command that finishes later is inserted above the
  * prompt, so it never lands in the middle of what is being typed. Commands run off the event thread. Lines pasted
  * together run one after another until one fails, and the rest are then listed instead of run. Lines entered go into a
- * [CommandHistory], which the up arrow steps back through and Ctrl+R searches. Cmd+F, or Ctrl+F off the Mac, opens a
- * [FindBar] over the transcript.
+ * [CommandHistory], which the up arrow steps back through and Ctrl+R searches. A line that starts with `!` refers to
+ * one of them (see [CommandHistory.expand]): that line is what runs, is shown and is recorded, and Tab puts it in the
+ * input without running it. Cmd+F, or Ctrl+F off the Mac, opens a [FindBar] over the transcript.
  */
 package org.simbrain.console
 
@@ -93,6 +94,7 @@ class CommandConsolePanel(
 
     private val shell = CommandShell(workspace, desktop).apply {
         this.relayToTerminal = relayToTerminal
+        this.history = this@CommandConsolePanel.history
         onClearScreen = { swingInvokeLater { clearTranscript() } }
     }
 
@@ -267,7 +269,7 @@ class CommandConsolePanel(
         val status = if (showsProgress) launch { showStatusWhileRunning() } else null
         try {
             withContext(swingDispatcher) { insertOutput(shell.prompt, queued.line) }
-            val outcome = shell.outcomeOf(queued.line)
+            val outcome = queued.problem?.let { Outcome(it, failed = true) } ?: shell.outcomeOf(queued.line)
             status?.cancelAndJoin()
             val notRun = if (outcome.failed) stopBatchAt(queued) else emptyList()
             withContext(swingDispatcher) {
@@ -323,11 +325,21 @@ class CommandConsolePanel(
 
     private fun enterLine() {
         endSearch(keepMatch = true)
-        val line = currentInput()
+        val (line, problem) = recall(currentInput())
         replaceInput("")
-        history.add(line)
         historyIndex = null
-        submit(line)
+        submit(QueuedLine(line, problem = problem))
+    }
+
+    /**
+     * What to run for a line as it was entered, which for one that starts with `!` is the earlier line it refers to.
+     * That is what goes in the history. A line that refers to nothing there is not recorded, and comes back as it is
+     * with the problem to show in place of running it.
+     */
+    private fun recall(entered: String): Pair<String, String?> = try {
+        history.expand(entered).also(history::add) to null
+    } catch (e: CommandException) {
+        entered to e.message
     }
 
     /** Ctrl+U in a shell: deletes the input before the caret, or the selection if there is one. */
@@ -424,7 +436,14 @@ class CommandConsolePanel(
 
     private fun completeInput() {
         if (search != null) return endSearch(keepMatch = true)
-        val completion = shell.complete(currentInput())
+        val input = currentInput()
+        val recalled = try {
+            history.expand(input)
+        } catch (e: CommandException) {
+            return insertOutput(e.message.orEmpty())
+        }
+        if (recalled != input) return replaceInput(recalled)
+        val completion = shell.complete(input)
         replaceInput(completion.line)
         if (completion.options.isNotEmpty()) insertOutput(completion.options.joinToString("  ") { quoted(it) })
     }
@@ -443,10 +462,10 @@ class CommandConsolePanel(
         }
         val complete = (listOf(currentInput() + lines.first()) + lines.subList(1, lines.size - 1)).filter { it.isNotBlank() }
         replaceInput(lines.last())
-        complete.forEach(history::add)
         historyIndex = null
-        val batch = Batch(complete)
-        complete.forEachIndexed { index, line -> submit(QueuedLine(line, batch, index)) }
+        val recalled = complete.map(::recall)
+        val batch = Batch(recalled.map { it.first })
+        recalled.forEachIndexed { index, (line, problem) -> submit(QueuedLine(line, batch, index, problem)) }
     }
 
     private fun currentInput() = document.getText(inputStart, document.length - inputStart)
@@ -578,8 +597,16 @@ class CommandConsolePanel(
         var stopped = false
     }
 
-    /** @param batch what the line was pasted with, if it was pasted, and [indexInBatch] its place there */
-    private class QueuedLine(val line: String, val batch: Batch? = null, val indexInBatch: Int = 0) {
+    /**
+     * @param batch what the line was pasted with, if it was pasted, and [indexInBatch] its place there
+     * @param problem what to show in place of running the line, for one that refers to a line the history lacks
+     */
+    private class QueuedLine(
+        val line: String,
+        val batch: Batch? = null,
+        val indexInBatch: Int = 0,
+        val problem: String? = null
+    ) {
         val done: CompletableJob = Job()
     }
 

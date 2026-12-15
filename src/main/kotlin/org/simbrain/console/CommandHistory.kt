@@ -1,7 +1,8 @@
 /**
- * The lines entered at a command console, oldest first, which the up arrow steps back through and Ctrl+R searches. A
- * history given a file starts with the lines saved there and adds each new line to it, so they are there the next time
- * Simbrain starts. The file is not read until the history is first used. Used from the event thread only.
+ * The lines entered at a command console, oldest first, which the up arrow steps back through, Ctrl+R searches, the
+ * `history` command lists by number, and a line starting with `!` refers to (see [CommandHistory.expand]). A history
+ * given a file starts with the lines saved there and adds each new line to it, so they are there the next time Simbrain
+ * starts. The file is not read until the history is first used. Used from the event thread only.
  */
 package org.simbrain.console
 
@@ -9,6 +10,11 @@ import org.simbrain.util.getSimbrainConfigDirectory
 import java.io.File
 
 private const val MAX_SAVED_LINES = 1000
+
+/** A reference to an earlier line, then whatever follows it. A number is a line number only if a word ends there. */
+private val reference = Regex("""!(!|-?\d+(?=[\s|]|$)|[^\s|]+)(.*)""")
+
+private val lineNumber = Regex("""-?\d+""")
 
 /** The history the consoles of the application share, kept in the Simbrain configuration directory. */
 val savedCommandHistory by lazy { CommandHistory(File(getSimbrainConfigDirectory(), "command_history.txt")) }
@@ -36,6 +42,9 @@ class CommandHistory(private val file: File? = null, maxSavedLines: Int = MAX_SA
 
     fun getOrNull(index: Int) = lines.getOrNull(index)
 
+    /** A copy of the lines. The number the `history` command gives a line is one more than its index here. */
+    fun toList(): List<String> = lines.toList()
+
     /**
      * Add [text] as the newest line, unless it is blank or repeats the line before it. Text with line breaks in it is
      * added as its lines, since that is how the file would give it back.
@@ -60,5 +69,27 @@ class CommandHistory(private val file: File? = null, maxSavedLines: Int = MAX_SA
             index += step
         }
         return null
+    }
+
+    /**
+     * What [line] stands for when it starts with a reference to an earlier line: `!!` is the newest, `!5` is line 5 as
+     * the `history` command numbers them, `!-2` is the one before the newest, and `!add` is the newest that starts with
+     * add, ignoring case. What follows the reference is kept after the line it stands for, as in `!! | grep net1`. Any
+     * other line is returned as it is. Fails if the line referred to is not there.
+     */
+    fun expand(line: String): String {
+        val (target, rest) = reference.matchEntire(line.trimStart())?.destructured ?: return line
+        // A number too large to read is one more line that is not there
+        val number = target.toIntOrNull()
+        val found = when {
+            target == "!" -> lines.lastOrNull() ?: fail("The history is empty.")
+            !lineNumber.matches(target) -> lines.lastOrNull { it.trimStart().startsWith(target, ignoreCase = true) }
+                ?: fail("No line in the history starts with $target.")
+            target.startsWith("-") -> number?.let { lines.getOrNull(lines.size + it) }
+                ?: fail("The history has only ${lines.size} line(s).")
+            else -> number?.let { lines.getOrNull(it - 1) }
+                ?: fail("The history has no line $target. Enter history for the numbers.")
+        }
+        return found + rest
     }
 }

@@ -30,6 +30,7 @@ import org.simbrain.util.UndoManager
 import org.simbrain.util.callNoArgConstructor
 import org.simbrain.util.propertyeditor.CopyableObject
 import org.simbrain.util.propertyeditor.EditableObject
+import org.simbrain.util.swingDispatcher
 import org.simbrain.workspace.*
 import org.simbrain.workspace.couplings.Coupling
 
@@ -753,6 +754,28 @@ val workspaceCommands: CommandRegistry = commands {
     }
 
     command(
+        name = "history",
+        group = "Other",
+        examples = listOf(
+            Example("List the lines entered, with their numbers", "history"),
+            Example("List the last 20", "history 20"),
+            Example("List the lines that contain add", "history | grep add")
+        ),
+        usage = "history [count]",
+        description = "List the lines entered, numbered, or only the last few. A line that starts with ! runs one of " +
+                "them again: !! the last, !5 line 5, !-2 the one before the last, !add the last that starts with add. " +
+                "What follows is added to that line, as in !! | grep net1. Tab shows the line without running it."
+    ) { args ->
+        if (args.size > 1) fail("Usage: history [count]")
+        val count = args.firstOrNull()?.let { it.toIntOrNull()?.takeIf { count -> count > 0 } ?: fail("Usage: history [count]") }
+        val lines = withContext(swingDispatcher) { history.toList() }
+        val width = lines.size.toString().length
+        lines.withIndex().toList().takeLast(count ?: lines.size).joinToString("\n") { (index, line) ->
+            "${(index + 1).toString().padStart(width)}  ${bold(line)}"
+        }
+    }
+
+    command(
         name = "cls",
         group = "Other",
         examples = listOf(
@@ -787,6 +810,7 @@ val workspaceCommands: CommandRegistry = commands {
                     "Paths: net1/Neuron_1, .. up, / workspace, * ? match, ** any depth, {1..5} range, @ GUI selection.\n" +
                     "Numbers can be expressions, as in rand()*10 (help set). | grep <text> filters output.\n" +
                     "Tab completes. Up arrow recalls earlier lines, Ctrl+R searches them. Ctrl+C or Esc cancels.\n" +
+                    "history numbers them. !! runs the last one again, !5 line 5, !add the last starting with add.\n" +
                     "Cmd+F, or Ctrl+F off the Mac, finds text in what is shown here."
         } else if (args.first() == "where") {
             whereHelp(registry)

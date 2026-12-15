@@ -2,6 +2,7 @@ package org.simbrain.console
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import java.io.File
 
@@ -80,5 +81,60 @@ class CommandHistoryTest {
         val history = CommandHistory()
         listOf("ls net1", "ls", "cd net1", "ls").forEach(history::add)
         assertEquals(0, history.search("ls", 2, except = "ls"))
+    }
+    private fun problemWith(history: CommandHistory, line: String) =
+        assertThrows(CommandException::class.java) { history.expand(line) }.message
+
+    @Test
+    fun `a line starting with an exclamation mark stands for the earlier line it refers to`() {
+        val history = CommandHistory()
+        listOf("ls net1", "add neurons 5", "cd net1", "ls").forEach(history::add)
+        assertEquals("ls", history.expand("!!"))
+        assertEquals("add neurons 5", history.expand("!2"))
+        assertEquals("cd net1", history.expand("!-2"))
+        assertEquals("add neurons 5", history.expand("!ADD"))
+        assertEquals("ls", history.expand("  !ls"))
+    }
+
+    @Test
+    fun `what follows a reference is kept after the line it stands for`() {
+        val history = CommandHistory()
+        listOf("ls net1", "add neurons 5").forEach(history::add)
+        assertEquals("ls net1 | grep Neuron", history.expand("!1 | grep Neuron"))
+        assertEquals("add neurons 5| grep Neuron", history.expand("!!| grep Neuron"))
+        assertEquals("add neurons 5 in=net2", history.expand("!add in=net2"))
+    }
+
+    @Test
+    fun `a line that does not start with a reference is left as it is`() {
+        val history = CommandHistory().apply { add("ls") }
+        val lines = listOf("ls net1 where activation != 0", "set net1/Neuron_1 label=\"Hi!\"", "!", "! ls", "# !!", "")
+        assertEquals(lines, lines.map(history::expand))
+    }
+
+    @Test
+    fun `a reference to a line that is not there is reported`() {
+        assertEquals("The history is empty.", problemWith(CommandHistory(), "!!"))
+        val history = CommandHistory()
+        listOf("ls", "cd net1").forEach(history::add)
+        assertEquals("The history has no line 9. Enter history for the numbers.", problemWith(history, "!9"))
+        assertEquals("The history has no line 0. Enter history for the numbers.", problemWith(history, "!0"))
+        assertEquals("The history has only 2 line(s).", problemWith(history, "!-3"))
+        assertEquals("No line in the history starts with rm.", problemWith(history, "!rm net1"))
+        assertEquals(
+            "The history has no line 99999999999. Enter history for the numbers.",
+            problemWith(history, "!99999999999")
+        )
+        assertEquals("The history has only 2 line(s).", problemWith(history, "!-99999999999"))
+    }
+
+    @Test
+    fun `a number is a line number only when a word ends after it`() {
+        val history = CommandHistory()
+        listOf("ls", "2d net1").forEach(history::add)
+        assertEquals("ls|grep net", history.expand("!1|grep net"))
+        assertEquals("2d net1", history.expand("!2d"))
+        assertEquals("No line in the history starts with 1layer.", problemWith(history, "!1layer"))
+        assertEquals("No line in the history starts with +1.", problemWith(history, "!+1"))
     }
 }

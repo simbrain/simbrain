@@ -445,7 +445,7 @@ class CommandConsolePanel(
         if (recalled != input) return replaceInput(recalled)
         val completion = shell.complete(input)
         replaceInput(completion.line)
-        if (completion.options.isNotEmpty()) insertOutput(completion.options.joinToString("  ") { quoted(it) })
+        if (completion.options.isNotEmpty()) insertOutput(completion.options.joinToString("  "))
     }
 
     /**

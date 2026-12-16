@@ -124,7 +124,7 @@ val workspaceCommands: CommandRegistry = commands {
         completer = pathCompletion
     ) { args ->
         val nodes = applyWhere(listedNodes(args))
-        if (nodes.isEmpty()) "(empty)" else nodes.joinToString("\n") { quoted(it.name) }
+        if (nodes.isEmpty()) "(empty)" else nodes.joinToString("\n") { quoted(it.label) }
     }
 
     command(
@@ -132,16 +132,18 @@ val workspaceCommands: CommandRegistry = commands {
         group = "Inspect",
         examples = listOf(
             Example("Go into net1, so that paths start there", "cd net1"),
+            Example("Go into a neuron's update rule, then see and change its settings", "cd net1/Neuron_1/updateRule", "show", "set slope=2"),
             Example("Go up one level", "cd .."),
             Example("Go back to the workspace", "cd")
         ),
         usage = "cd [path]",
-        description = "Change the current location. With no path, return to the workspace.",
+        description = "Change the current location, to a component, a model, or an object that a property of a model " +
+                "holds, such as updateRule. With no path, return to the workspace.",
         completer = pathCompletion
     ) { args ->
         if (args.size > 1) fail("Expected one path. Put names containing spaces in quotes.")
         val node = resolve(args.firstOrNull() ?: "/")
-        if (childrenOf(node.value) == null) fail("${node.name} has no contents to enter.")
+        if (childrenOf(node.value) == null && node.value !is NetworkModel && node.value !is EditableObject) fail("${node.name} has no contents to enter.")
         changeLocation(node)
         ""
     }
@@ -171,28 +173,36 @@ val workspaceCommands: CommandRegistry = commands {
         takesWhere = true,
         examples = listOf(
             Example("Print a neuron's activation", "get net1/Neuron_1 activation"),
+            Example("Go into a neuron, then print its activation", "cd net1/Neuron_1", "get activation"),
             Example("Print the activation of every neuron in net1", "get net1/Neuron_* activation"),
             Example("Print the strength of every synapse in net1", "get net1/* strength where type=Synapse"),
             Example("Print how many connections each neuron in net1 receives", "get net1/Neuron_* fanIn"),
             Example("Print the bias of the neurons in net1 that send connections", "get net1/* bias where type=Neuron and fanOut>0"),
             Example("Print where a synapse starts", "get net1/Synapse_1 source"),
             Example("Print the update rule of each neuron in net1", "get net1/Neuron_* updateRule"),
+            Example("Print a setting of a neuron's update rule", "get net1/Neuron_1 updateRule.slope"),
             Example("Print the activations in net1, keeping the line for Neuron_1", "get net1/Neuron_* activation | grep Neuron_1")
         ),
-        usage = "get <path> <property> [where condition]",
-        description = "Print one property of one or more objects.",
+        usage = "get [path] <property> [where condition]",
+        description = "Print one property of one or more objects. With no path, of the current location.",
+        pathsOf = { it.dropLast(1) },
         completer = { prior, partial ->
-            if (prior.isEmpty()) pathCandidates(partial)
-            else wordCandidates(resolveQuietly(prior.first()).oneOfEachType().flatMap(::readableNames).distinct(), partial)
+            fun properties(path: String) = propertyCandidates(path, partial, " ", ::readableNames)
+            if (prior.isEmpty()) pathOrPropertyCandidates(partial) { properties(".") } else properties(prior.first())
         }
     ) { args ->
-        if (args.size != 2) fail("Usage: get <path> <property>")
-        val nodes = targets(args[0])
+        val usage = "Usage: get [path] <property>"
+        val here = args.size == 1 && current.path.isNotEmpty()
+        if (args.size != 2 && !here) fail(usage)
+        val nodes = targets(if (here) "." else args.first())
+        val property = args.last()
         val values = buildList {
-            forEachWithProgress(nodes, "Reading") { add(it to (readValue(it, args[1]) ?: fail("${it.name} has no property ${args[1]}."))) }
+            forEachWithProgress(nodes, "Reading") {
+                add(it to (readValue(it, property) ?: fail("${it.label} has no property $property." + if (here) " $usage" else "")))
+            }
         }
         values.singleOrNull()?.second?.let(::formatValue)
-            ?: values.joinToString("\n") { (node, value) -> "${node.name}: ${formatValue(value)}" }
+            ?: values.joinToString("\n") { (node, value) -> "${node.label}: ${formatValue(value)}" }
     }
 
     command(
@@ -240,6 +250,7 @@ val workspaceCommands: CommandRegistry = commands {
         examples = listOf(
             Example("Set a neuron's activation", "set net1/Neuron_1 activation=1"),
             Example("Make the neurons in net1 sigmoidal, then change a setting of the new rule", "set net1/Neuron_* updateRule=Sigmoidal updateRule.slope=2"),
+            Example("Go into a neuron, then set its activation", "cd net1/Neuron_1", "set activation=1"),
             Example("Clamp what is selected in the GUI", "set @ clamped=true"),
             Example("Give two neurons their own random activations between 0 and 10", "set net1/Neuron_{1..2} activation=rand()*10"),
             Example("Give every synapse in net1 a small random strength", "set net1/* strength=randn(0,0.1) where type=Synapse"),
@@ -262,24 +273,28 @@ val workspaceCommands: CommandRegistry = commands {
             Example("Clamp the neurons in net1 that nothing connects to", "set net1/* clamped=true where type=Neuron and fanIn=0"),
             Example("Add ten neurons, spread their activations, then clamp the top half", "add neurons 10 in=net1", "set net1/Neuron_* activation=i/n", "set net1/Neuron_* clamped=true where activation>=0.5")
         ),
-        usage = "set <path> key=value ... [where condition]",
-        description = "Set properties. Selectable types are set by name, and their settings use dots. A number can be " +
+        usage = "set [path] key=value ... [where condition]",
+        description = "Set properties, of the current location if no path is given. Selectable types are set by name, and their settings use dots. A number can be " +
                 "an expression, worked out for each object: use + - * / ^, rand(), rand(a,b), randn(mean,sd), abs, " +
                 "sqrt, exp, log, min, max, round, the object's own properties, i for its position from 0, and n for " +
                 "how many there are. Leave out spaces, or put the expression in quotes. Objects that lack a " +
                 "property are skipped, so net1/* sets it on just those that have it.",
         takesWhere = true,
         completer = { prior, partial ->
+            val entered = Arguments.parse(prior)
+            val path = entered.words.firstOrNull() ?: "."
+            fun properties() = propertyCandidates(path, partial, "=", ::settableNames, entered.options)
             when {
-                prior.isEmpty() -> pathCandidates(partial)
-                "=" in partial -> valueCandidates(prior.first(), partial)
-                else -> propertyCandidates(prior.first(), partial, "=")
+                "=" in partial -> valueCandidates(path, partial, entered.options)
+                prior.isEmpty() -> pathOrPropertyCandidates(partial, ::properties)
+                else -> properties()
             }
         }
     ) { args ->
         val parsed = Arguments.parse(args)
-        if (parsed.words.size != 1 || parsed.options.isEmpty()) fail("Usage: set <path> key=value ...")
-        val found = targets(parsed.words.single())
+        val here = parsed.words.isEmpty() && current.path.isNotEmpty()
+        if ((parsed.words.size != 1 && !here) || parsed.options.isEmpty()) fail("Usage: set [path] key=value ...")
+        val found = targets(if (here) "." else parsed.words.single())
         // Each property is set on the objects that have it and skipped on the rest, so that a pattern like net1/*
         // can be used without first narrowing it to one type. A property that none of the objects have, or a value
         // that can't be used, is reported before anything is changed. A setting reached through a dot is checked
@@ -867,11 +882,11 @@ private suspend fun CommandShell.listedNodes(args: List<String>): List<Node> {
     val found = if (path == null) listOf(current) else resolveAll(path).ifEmpty { fail(notFound(path)) }
     if (found.size > 1 || path?.let { '*' in it || '?' in it || '{' in it } == true) return found
     val node = found.single()
-    val children = childrenOf(node.value) ?: fail("${node.name} has no contents. Use show to see its properties.")
+    val children = childrenOf(node.value) ?: membersOf(node.value).ifEmpty { null } ?: fail("${node.name} has no contents. Use show to see its properties.")
     return children.map { (name, value) -> Node(node.path + name, value) }
 }
 
-private fun editableObject(node: Node): Any = (node.value as? NetworkComponent)?.network ?: node.value
+private fun editableObject(node: Node): Any = propertyOwner(node.value)
 
 /**
  * Record that a command edited [nodes], so that closing their components or replacing the workspace offers to save.
@@ -974,7 +989,7 @@ private suspend fun <T> toTheEnd(command: String, block: suspend () -> T): T = t
 
 private fun describe(node: Node): String {
     val value = node.value
-    val lines = mutableListOf("${node.name} (${value::class.simpleName})")
+    val lines = mutableListOf("${node.label} (${value::class.simpleName})")
     propertyLines(editableObject(node), indent = "  ", nestedLevels = 1, lines)
     extraFacts(value).forEach { (key, fact) -> lines += "  $key: ${formatValue(fact)}" }
     return lines.joinToString("\n")
@@ -1023,34 +1038,96 @@ private fun settableNames(node: Node) = editablePropertiesOf(editableObject(node
 /** Names that get, show, and where can read: the editable properties and the facts worked out for the object. */
 private fun readableNames(node: Node) = settableNames(node) + extraFacts(node.value).keys
 
-private fun CommandShell.propertyCandidates(path: String, partial: String, suffix: String): List<Candidate> =
-    looseMatches(resolveQuietly(path).oneOfEachType().flatMap(::settableNames).distinct(), partial)
-        .map { Candidate(it, suffix.ifEmpty { " " }) }
-
-private fun optionsFor(nodes: List<Node>, name: String): List<String> =
-    nodes.firstNotNullOfOrNull { findProperty(editableObject(it), name) }?.let(::valueOptions).orEmpty()
-
-private fun CommandShell.valueCandidates(path: String, partial: String): List<Candidate> {
-    val key = partial.substringBefore("=")
-    return looseMatches(optionsFor(resolveQuietly(path).oneOfEachType(), key), partial.substringAfter("="))
-        .map { Candidate("$key=$it") }
+/**
+ * Completions for the name of a property of what [path] refers to, or after a dot, of what one of its properties holds.
+ * Settings after a dot are offered only where what they belong to is of one type (see [valuesAt]).
+ *
+ * @param names the names to offer for an object when there is no dot
+ * @param given options entered earlier on the line
+ */
+private fun CommandShell.propertyCandidates(
+    path: String,
+    partial: String,
+    suffix: String,
+    names: (Node) -> List<String>,
+    given: Map<String, String> = emptyMap()
+): List<Candidate> {
+    val nodes = resolveQuietly(path)
+    val matches = if ("." in partial) nestedNames(nodes.map(::editableObject), partial, given, oneType = true)
+    else looseMatches(nodes.oneOfEachType().flatMap(names).distinct(), partial)
+    return matches.map { Candidate(it, suffix) }
 }
+
+/**
+ * Completions for a word that is either a path or a property of the current location: its contents and its properties
+ * that start with the word, or failing that those that match it loosely, or failing that paths from anywhere.
+ */
+private fun CommandShell.pathOrPropertyCandidates(partial: String, properties: () -> List<Candidate>): List<Candidate> {
+    if (current.path.isEmpty() || '/' in partial) return pathCandidates(partial)
+    val named = properties()
+    // An object held by a property is both, and is offered as the property
+    val here = localCandidates(partial).filter { path -> named.none { it.text == path.text } } + named
+    return here.filter { it.text.startsWith(partial, ignoreCase = true) }.ifEmpty { here }.ifEmpty { pathCandidates(partial) }
+}
+
+/** The names that [typed], which has a dot in it, could be completed to, as far as they go from [objects]. */
+private fun nestedNames(
+    objects: List<Any>,
+    typed: String,
+    given: Map<String, String> = emptyMap(),
+    oneType: Boolean = false
+): List<String> {
+    val holder = typed.substringBeforeLast(".")
+    val names = valuesAt(objects, holder, given, oneType).distinctBy { it::class }
+        .flatMap { owner -> editablePropertiesOf(owner).map { it.name } }.distinct()
+    return looseMatches(names, typed.substringAfterLast(".")).map { "$holder.$it" }
+}
+
+/** The values to choose from for the property of [objects] that [key] names, which can have dots in it. */
+private fun optionsFor(
+    objects: List<Any>,
+    key: String,
+    given: Map<String, String> = emptyMap(),
+    oneType: Boolean = false
+): List<String> {
+    val owners = if ("." in key) valuesAt(objects, key.substringBeforeLast("."), given, oneType) else objects
+    return owners.distinctBy { it::class }.firstNotNullOfOrNull { findProperty(it, key.substringAfterLast(".")) }
+        ?.let(::valueOptions).orEmpty()
+}
+
+private fun CommandShell.valueCandidates(path: String, partial: String, given: Map<String, String>): List<Candidate> {
+    val key = partial.substringBefore("=")
+    val options = optionsFor(resolveQuietly(path).map(::editableObject), key, given, oneType = true)
+    return looseMatches(options, partial.substringAfter("=")).map { Candidate("$key=$it") }
+}
+
+/** The places and objects that the arguments before a `where` condition refer to. */
+private fun CommandShell.conditionPlaces(args: List<String>): List<Node> =
+    args.filter { '=' !in it }.flatMap { resolveQuietly(it.substringBefore(':')) }.ifEmpty { listOf(current) }
 
 /** Kinds of object a `where` condition may be about: what the paths match, or what they contain if they are places. */
-private fun CommandShell.conditionSubjects(args: List<String>): List<Node> {
-    val found = args.filter { '=' !in it }.flatMap { resolveQuietly(it.substringBefore(':')) }.ifEmpty { listOf(current) }
-    return found.oneOfEachType().flatMap { node ->
+private fun CommandShell.conditionSubjects(args: List<String>): List<Node> =
+    conditionPlaces(args).oneOfEachType().flatMap { node ->
         childrenOf(node.value)?.map { (name, child) -> Node(node.path + name, child) } ?: listOf(node)
     }.oneOfEachType()
+
+/**
+ * Every object a `where` condition may be about, for a name with a dot in it, since objects of one kind can differ in
+ * what their properties hold. All of the types found count here: a condition is meant to tell objects apart, and one
+ * that lacks the property does not match.
+ */
+private fun CommandShell.conditionObjects(args: List<String>): List<Any> =
+    conditionPlaces(args).flatMap { childrenOf(it.value)?.values ?: listOf(it.value) }.map(::propertyOwner)
+
+private fun CommandShell.conditionValues(args: List<String>, name: String): List<String> = when {
+    name.equals("type", ignoreCase = true) -> conditionSubjects(args).mapNotNull { it.value::class.simpleName }.distinct()
+    "." in name -> optionsFor(conditionObjects(args), name)
+    else -> optionsFor(conditionSubjects(args).map(::editableObject), name)
 }
 
-private fun conditionValues(subjects: List<Node>, name: String): List<String> =
-    if (name.equals("type", ignoreCase = true)) subjects.mapNotNull { it.value::class.simpleName }.distinct()
-    else optionsFor(subjects, name)
-
 private val comparisonWords = setOf("=", "==", "!=", "<", ">", "<=", ">=")
-private val partialComparison = Regex("(.*?)([A-Za-z_][A-Za-z0-9_]*)(!=|==|=)([^=<>!()]*)")
-private val partialName = Regex("(.*[^A-Za-z0-9_.])?([A-Za-z_][A-Za-z0-9_]*)?")
+private val partialComparison = Regex("(.*?)([A-Za-z_][A-Za-z0-9_.]*)(!=|==|=)([^=<>!()]*)")
+private val partialName = Regex("(.*[^A-Za-z0-9_.])?([A-Za-z_][A-Za-z0-9_.]*)?")
 private val endsInComparison = Regex(".*[^=<>!]\\s*(=|==|!=|<|>|<=|>=)\\s*[^=<>!(\\s]+")
 
 /** Whether [words] end with a whole comparison, after which `and` or `or` comes next. */
@@ -1066,20 +1143,21 @@ private fun endsComparison(words: List<String>): Boolean {
  * property after `=`; and `and`, `or`, and `not` where they fit.
  */
 private fun CommandShell.conditionCandidates(args: List<String>, prior: List<String>, partial: String): List<Candidate> {
-    val subjects = conditionSubjects(args)
     if (prior.lastOrNull() in setOf("=", "==", "!=")) {
         val name = prior.getOrNull(prior.size - 2) ?: return emptyList()
-        return wordCandidates(conditionValues(subjects, name), partial)
+        return wordCandidates(conditionValues(args, name), partial)
     }
     partialComparison.matchEntire(partial)?.let { match ->
         val (head, name, operator, value) = match.destructured
-        return looseMatches(conditionValues(subjects, name), value).map { Candidate("$head$name$operator$it") }
+        return looseMatches(conditionValues(args, name), value).map { Candidate("$head$name$operator$it", entry = "$head$name$operator${quoted(it)}") }
     }
     val match = partialName.matchEntire(partial) ?: return emptyList()
     val head = match.groupValues[1]
     val word = match.groupValues[2]
     if (head.isNotEmpty() && word.isEmpty()) return emptyList()
     if (head.isEmpty() && endsComparison(prior)) return wordCandidates(listOf("and", "or"), partial)
+    if ("." in word) return nestedNames(conditionObjects(args), word).map { Candidate(head + it, "") }
+    val subjects = conditionSubjects(args)
     val names = looseMatches((listOf("type") + subjects.flatMap(::readableNames)).distinct(), word)
         .map { Candidate(head + it, "") }
     val not = if (head.isEmpty() || head.endsWith("(")) wordCandidates(listOf("not"), word) else emptyList()
@@ -1195,6 +1273,9 @@ private fun settingCandidates(
         return looseMatches(options, partial.substringAfter("=")).map { Candidate("$key=$it") }
     }
     val used = given.keys.map(::normalized)
+    if ("." in partial) {
+        return nestedNames(listOf(template), partial).filterNot { normalized(it) in used }.map { Candidate(it, "=") }
+    }
     val names = (settableProperties(template).map { it.name } + otherOptions).filterNot { normalized(it) in used }
     return looseMatches(names, partial).map { Candidate(it, "=") }
 }

@@ -4,7 +4,9 @@
  * is in only one place. Names are given in full, in any case: a command never acts on a guess at what a partial or
  * approximate name means, and completion is where such a name is turned into a real one (see [looseMatches]).
  * Paths may use `*`, `?`, `**`, and shell-style `{1..10}` ranges, and `@` stands for what is
- * selected in the GUI. A `where` condition at the end of a line filters what a command acts on, and numeric values
+ * selected in the GUI. A path can go on from a model into the objects its properties hold, as in
+ * `net1/Neuron_1/updateRule`, but only by name: patterns and searches stop at the model (see [membersOf]).
+ * A `where` condition at the end of a line filters what a command acts on, and numeric values
  * can be expressions evaluated for each object (see `Expressions.kt`). Output can be filtered with `| grep`. There
  * are deliberately no variables or loops. A line that fails in a known natural but unsupported way, such as
  * `add 10 neurons`, gets the supported form suggested (see [Correction]).
@@ -52,8 +54,9 @@ fun fail(message: String): Nothing = throw CommandException(message)
  * @param text what to insert
  * @param suffix what follows it when it is the only match: a space to start the next word, `/` to continue a path, or
  * `=` to supply a value
+ * @param entry how the text is typed, where putting all of it in quotes is not what is needed
  */
-class Candidate(val text: String, val suffix: String = " ")
+class Candidate(val text: String, val suffix: String = " ", val entry: String? = null)
 
 /** Offers completions for a word, given the words before it. */
 typealias Completer = CommandShell.(priorArgs: List<String>, partial: String) -> List<Candidate>
@@ -104,6 +107,7 @@ fun styledSegments(styled: String): List<Pair<String, Boolean>> =
  * @param immediate if true, the command runs as soon as it is entered instead of waiting for earlier commands, as
  * `stop` must
  * @param takesWhere whether a `where` condition at the end of the line filters what the command acts on
+ * @param pathsOf which of the arguments before `where` can be paths, for completing the condition
  * @param aliases shorter names that run the same command
  */
 class Command(
@@ -116,6 +120,7 @@ class Command(
     val listsItems: Boolean,
     val immediate: Boolean,
     val takesWhere: Boolean,
+    val pathsOf: (args: List<String>) -> List<String>,
     val completer: Completer,
     val action: suspend CommandShell.(args: List<String>) -> String
 )
@@ -155,10 +160,11 @@ class CommandRegistry {
         listsItems: Boolean = false,
         immediate: Boolean = false,
         takesWhere: Boolean = false,
+        pathsOf: (args: List<String>) -> List<String> = { it },
         completer: Completer = noCompletion,
         action: suspend CommandShell.(args: List<String>) -> String
     ) {
-        val command = Command(name, aliases, usage, description, group, examples, listsItems, immediate, takesWhere, completer, action)
+        val command = Command(name, aliases, usage, description, group, examples, listsItems, immediate, takesWhere, pathsOf, completer, action)
         commandsByName[name] = command
         aliases.forEach { commandsByAlias[it] = command }
     }
@@ -166,9 +172,26 @@ class CommandRegistry {
 
 fun commands(block: CommandRegistry.() -> Unit) = CommandRegistry().apply(block)
 
-/** A location in the workspace: the names leading to it and the object found there. */
-class Node(val path: List<String>, val value: Any) {
+/**
+ * A location in the workspace: the names leading to it and the object found there.
+ *
+ * @param holder for an object reached through a property, the node whose property holds it
+ */
+class Node(val path: List<String>, val value: Any, private val holder: Node? = null) {
+
     val name: String get() = path.lastOrNull() ?: "Workspace"
+
+    /**
+     * The name to list this under among others. What a property holds has the same name in every model, so it is
+     * listed with the model it belongs to, as in Neuron_1/updateRule.
+     */
+    val label: String get() = if (holder == null) name else "${holder.label}/$name"
+
+    /** The object this is, or the model it belongs to if it is held by a property. */
+    val model: Any get() = holder?.model ?: value
+
+    /** The names of the properties that lead from [model] to this, or none if it is not held by one. */
+    val propertyPath: List<String> get() = if (holder == null) emptyList() else holder.propertyPath + name
 }
 
 /**
@@ -181,7 +204,7 @@ class Outcome(val text: String, val failed: Boolean)
 
 /**
  * @param line the line after completion
- * @param options the possible completions, when there is more than one
+ * @param options the possible completions, as they would be typed, when there is more than one
  */
 class Completion(val line: String, val options: List<String>)
 
@@ -473,7 +496,7 @@ class CommandShell(
             priorTokens.isEmpty() -> wordCandidates(registry.all.map { it.name }, partial)
             command == null -> emptyList()
             command.takesWhere && whereAt > 0 ->
-                registry.conditionCompleter(this, priorTokens.subList(1, whereAt), priorTokens.drop(whereAt + 1), partial)
+                registry.conditionCompleter(this, command.pathsOf(priorTokens.subList(1, whereAt)), priorTokens.drop(whereAt + 1), partial)
             else -> command.completer(this, priorTokens.drop(1), partial)
         }
 
@@ -482,13 +505,19 @@ class CommandShell(
             0 -> Completion(line, emptyList())
             1 -> {
                 val only = candidates.single()
-                val completed = if (only.suffix.isBlank()) quoted(only.text) + only.suffix else quoted(only.text + only.suffix)
+                val completed = when {
+                    only.entry != null -> only.entry + only.suffix
+                    only.suffix.isBlank() -> quoted(only.text) + only.suffix
+                    else -> quoted(only.text + only.suffix)
+                }
                 Completion(head + completed, emptyList())
             }
             else -> {
-                val shared = candidates.map { it.text }.reduce { a, b -> a.commonPrefixWith(b, ignoreCase = true) }
+                val common = candidates.map { it.text }.reduce { a, b -> a.commonPrefixWith(b, ignoreCase = true) }
+                // Part of an entry with quotes inside it can't be typed past its first space until the rest is known
+                val shared = if (candidates.any { it.entry != null }) common.takeWhile { !it.isWhitespace() } else common
                 val completed = if (shared.length > partial.length) head + quoted(shared) else line
-                Completion(completed, candidates.map { it.text })
+                Completion(completed, candidates.map { it.entry ?: quoted(it.text) })
             }
         }
     }
@@ -502,14 +531,18 @@ class CommandShell(
      * @param accepts whether a path to this object is worth offering. It is given each object once, so a command
      * can leave out what it has no use for without looking every path up again.
      */
-    fun pathCandidates(partial: String, accepts: (Any) -> Boolean = { true }): List<Candidate> {
+    fun pathCandidates(partial: String, accepts: (Any) -> Boolean = { true }): List<Candidate> =
+        localCandidates(partial, accepts).ifEmpty { if ('/' in partial) emptyList() else candidatesEverywhere(partial, accepts) }
+
+    /** Like [pathCandidates], but without looking beyond the place the path is in. */
+    fun localCandidates(partial: String, accepts: (Any) -> Boolean = { true }): List<Candidate> {
         val prefix = partial.substring(0, partial.lastIndexOf('/') + 1)
         val parent = if (prefix.isEmpty()) current else resolveQuietly(prefix).singleOrNull() ?: return emptyList()
         val children = childrenOf(parent.value).orEmpty()
         val typed = partial.removePrefix(prefix)
-        val local = looseMatches(children.keys, typed).filter { accepts(children.getValue(it)) }
-            .map { name -> Candidate(prefix + name, if (childrenOf(children.getValue(name)) != null) "/" else " ") }
-        return if (local.isNotEmpty() || prefix.isNotEmpty()) local else candidatesEverywhere(typed, accepts)
+        fun matchesIn(things: Map<String, Any>) = looseMatches(things.keys, typed).filter { accepts(things.getValue(it)) }
+            .map { name -> Candidate(prefix + name, if (childrenOf(things.getValue(name)) != null) "/" else " ") }
+        return matchesIn(children).ifEmpty { matchesIn(membersOf(parent.value)) }
     }
 
     private fun candidatesEverywhere(typed: String, accepts: (Any) -> Boolean): List<Candidate> {
@@ -526,20 +559,26 @@ class CommandShell(
     }
 
     private fun walk(start: Node, segments: List<String>, lookup: Lookup = Lookup()): List<Node> =
-        segments.fold(listOf(start)) { nodes, segment -> nodes.flatMap { step(it, segment, lookup) } }
+        segments.foldIndexed(listOf(start)) { i, nodes, segment ->
+            val afterAnyDepth = segments.getOrNull(i - 1) == "**"
+            nodes.flatMap { step(it, segment, lookup, entersMembers = !afterAnyDepth) }
+        }
 
-    private fun step(node: Node, segment: String, lookup: Lookup): List<Node> {
+    /** @param entersMembers whether [segment] can name something that a property of [node] holds (see [membersOf]) */
+    private fun step(node: Node, segment: String, lookup: Lookup, entersMembers: Boolean): List<Node> {
         if (segment == ".") return listOf(node)
         if (segment == "..") return walk(root, node.path.dropLast(1), lookup)
         if (segment == "**") return listOf(node) + descendants(node, lookup)
-        val children = lookup.contentsOf(node.value) ?: return emptyList()
-        val names = if (isPattern(segment)) {
+        val children = lookup.contentsOf(node.value).orEmpty()
+        if (isPattern(segment)) {
             val pattern = globToRegex(segment)
-            children.keys.filter { pattern.matches(it) }
-        } else {
-            listOfNotNull(findChildName(children, segment))
+            return children.filterKeys { pattern.matches(it) }.map { (name, child) -> Node(node.path + name, child) }
         }
-        return names.map { Node(node.path + it, children.getValue(it)) }
+        findChildName(children, segment)?.let { return listOf(Node(node.path + it, children.getValue(it))) }
+        if (!entersMembers) return emptyList()
+        lookup.tick()
+        val (name, member) = editableMember(propertyOwner(node.value), segment) ?: return emptyList()
+        return listOf(Node(node.path + name, member, holder = node))
     }
 
     /** Prefers an exact match, then a match ignoring case, then a label. */
@@ -615,14 +654,16 @@ class Progress(val what: String, val done: Int, val total: Int? = null)
 
 private fun isPattern(text: String) = '*' in text || '?' in text
 
-/** One node for each object, the one with the shortest path, in the order they were found. */
+/**
+ * One node for each object, the one with the shortest path, in the order they were found. What a property holds counts
+ * once for each model, since models can share it, as new synapses do their learning rule.
+ */
 private fun distinctValues(nodes: List<Node>): List<Node> {
-    val best = IdentityHashMap<Any, Node>()
+    val best = IdentityHashMap<Any, MutableMap<List<String>, Node>>()
     for (node in nodes) {
-        val previous = best[node.value]
-        if (previous == null || node.path.size < previous.path.size) best[node.value] = node
+        best.getOrPut(node.model) { HashMap(1) }.merge(node.propertyPath, node) { a, b -> if (b.path.size < a.path.size) b else a }
     }
-    return nodes.filter { best[it.value] === it }
+    return nodes.filter { best.getValue(it.model)[it.propertyPath] === it }
 }
 
 private val bracePattern = Regex("""\{([^{}]*)}""")
@@ -676,6 +717,15 @@ fun childrenOf(value: Any): Map<String, Any>? = when (value) {
     is SynapseGroup -> value.synapses.named { it.id }
     else -> null
 }
+
+/**
+ * The objects held by the properties of a workspace object, such as the update rule of a neuron, by property name. They
+ * are separate from its contents ([childrenOf]) so that `**`, `*`, and the search for a bare name pass over them.
+ */
+fun membersOf(value: Any): Map<String, Any> = editableMembersOf(propertyOwner(value))
+
+/** The object whose properties are shown and set for [value]: for a network component, its network. */
+fun propertyOwner(value: Any): Any = (value as? NetworkComponent)?.network ?: value
 
 private fun <T : Any> Iterable<T>.named(name: (T) -> String?): Map<String, Any> =
     mapNotNull { item -> name(item)?.let { it to item } }.toMap(linkedMapOf())

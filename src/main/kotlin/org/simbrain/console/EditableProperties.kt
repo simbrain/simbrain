@@ -89,6 +89,55 @@ fun findProperty(obj: Any, key: String): EditableProperty? {
     return findProperty(property.value ?: return null, key.substringAfter("."))
 }
 
+/** The values of the properties of [obj] that have properties of their own, such as an update rule, by property name. */
+fun editableMembersOf(obj: Any): Map<String, Any> =
+    editablePropertiesOf(obj).mapNotNull { property -> (property.value as? EditableObject)?.let { property.name to it } }.toMap()
+
+/**
+ * The one of [editableMembersOf] that [name] names in full, ignoring case, with its name as declared, or null. Reads
+ * only that property, so that it can be asked of every object in a large network.
+ */
+fun editableMember(obj: Any, name: String): Pair<String, Any>? {
+    val properties = editableByClass[obj::class] ?: editablePropertiesOf(obj).map { it.property }
+    val property = properties.firstOrNull { it.name == name }
+        ?: properties.singleOrNull { it.name.equals(name, ignoreCase = true) }
+        ?: return null
+    return (editableProperty(obj, property)?.value as? EditableObject)?.let { property.name to it }
+}
+
+/**
+ * What [path], property names joined by dots, leads to from each of [objects], leaving out those that lack it. Only
+ * looks, so completion can use it.
+ *
+ * @param given options entered but not yet applied. One that sets a property along the way, as updateRule=Sigmoidal
+ * does for updateRule.slope, is followed instead of the value the objects have now.
+ * @param oneType whether to lead nowhere once the values along the way are of different types, as a dialog shows no
+ * settings for a rule that differs among the objects it edits
+ */
+fun valuesAt(objects: List<Any>, path: String, given: Map<String, String> = emptyMap(), oneType: Boolean = false): List<Any> {
+    val reached = mutableListOf<String>()
+    return path.split(".").fold(objects) { owners, segment ->
+        if (segment.isBlank()) return emptyList()
+        reached += normalized(segment)
+        val replacement = given.entries.lastOrNull { (key, _) -> key.split(".").map(::normalized) == reached }?.value
+        val values = owners.groupBy { it::class }.values.flatMap { alike ->
+            // Found once for each type, since finding a property reads all of them
+            val found = findProperty(alike.first(), segment)
+            when {
+                found == null -> emptyList()
+                replacement != null -> listOfNotNull(valueFrom(alike.first(), segment, replacement))
+                else -> alike.mapNotNull { owner -> runCatching { found.property.get(owner) }.getOrNull() }
+            }
+        }
+        if (oneType && values.distinctBy { it::class }.size > 1) return emptyList()
+        values
+    }
+}
+
+/** What setting a property from [text] would set it to, without setting it, or null if it can't be set to that. */
+private fun valueFrom(obj: Any, key: String, text: String): Any? =
+    runCatching { assignment(obj, key, text, ExpressionContext { propertyValue(obj, it) }).value }.getOrNull()
+
 /** What a key that names no property of [obj] may have been meant to be, as the end of a sentence, or nothing. */
 private fun didYouMean(obj: Any, key: String): String {
     val owner = if ("." in key) findProperty(obj, key.substringBeforeLast("."))?.value ?: return "" else obj

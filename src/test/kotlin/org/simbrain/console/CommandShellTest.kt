@@ -101,10 +101,13 @@ class CommandShellTest {
     }
 
     @Test
-    fun `ls of something without contents points to show`() {
+    fun `ls of something without contents lists the objects its properties hold, or points to show`() {
+        val shell = shellWithNetwork()
+        assertTrue("updateRule" in shell.run("ls net1/Neuron_1").split("  "), shell.run("ls net1/Neuron_1"))
+        assertEquals("noiseGenerator", shell.run("ls net1/Neuron_1/updateRule"))
         assertEquals(
-            "Neuron_1 has no contents. Use show to see its properties.",
-            shellWithNetwork().run("ls net1/Neuron_1")
+            "noiseGenerator has no contents. Use show to see its properties.",
+            shell.run("ls net1/Neuron_1/updateRule/noiseGenerator")
         )
     }
 
@@ -169,10 +172,109 @@ class CommandShellTest {
     }
 
     @Test
-    fun `cd into something without contents is refused`() {
+    fun `cd goes into a neuron and its update rule, where get and set need no path`() {
         val shell = shellWithNetwork()
-        assertEquals("Neuron_1 has no contents to enter.", shell.run("cd net1/Neuron_1"))
-        assertEquals("> ", shell.prompt)
+        assertEquals("", shell.run("cd net1/neuron_1"))
+        assertEquals("net1/Neuron_1> ", shell.prompt)
+        assertEquals("0.75", shell.run("get activation"))
+        shell.run("set activation=0.5")
+        assertEquals("0.5", shell.run("get activation"))
+
+        shell.run("cd updateRule")
+        assertEquals("net1/Neuron_1/updateRule> ", shell.prompt)
+        assertEquals("", shell.run("set slope=3"))
+        assertEquals("3", shell.run("get slope"))
+        assertEquals("3", shell.run("get net1/Neuron_1 updateRule.slope"))
+        assertEquals("1", shell.run("get ../../Neuron_2 updateRule.slope"))
+
+        shell.run("cd ..")
+        assertEquals("net1/Neuron_1> ", shell.prompt)
+    }
+
+    @Test
+    fun `a location in an update rule follows the neuron when its rule is replaced`() {
+        val shell = shellWithNetwork()
+        shell.run("cd net1/Neuron_1/updateRule")
+        shell.run("set net1/Neuron_1 updateRule=Sigmoidal")
+        assertTrue(shell.run("show").startsWith("Neuron_1/updateRule (SigmoidalRule)"), shell.run("show"))
+        shell.run("set slope=2")
+        assertEquals("2", shell.run("get net1/Neuron_1 updateRule.slope"))
+    }
+
+    @Test
+    fun `a pattern followed by a property reaches what it holds in each match`() {
+        val shell = shellWithNetwork()
+        assertEquals("Set 2 objects.", shell.run("set net1/Neuron_*/updateRule slope=2"))
+        assertEquals("2", shell.run("get net1/Neuron_2 updateRule.slope"))
+    }
+
+    @Test
+    fun `what a property holds is listed with the model it belongs to`() {
+        val shell = shellWithNetwork()
+        shell.run("set net1/Neuron_2 updateRule.slope=3")
+        assertEquals("Neuron_1/updateRule: 1\nNeuron_2/updateRule: 3", shell.run("get net1/Neuron_*/updateRule slope"))
+        assertEquals("Neuron_1/updateRule  Neuron_2/updateRule", shell.run("ls net1/Neuron_*/updateRule"))
+        assertEquals("Neuron_2/updateRule", shell.run("ls net1/Neuron_*/updateRule where slope>2"))
+    }
+
+    @Test
+    fun `an object that several models share is listed for each of them`() {
+        val shell = shellWithNetwork()
+        shell.run("connect net1/Neuron_2 net1/Neuron_1")
+        val (first, second) = shell.network().getModels<Synapse>().toList()
+        assertSame(first.learningRule, second.learningRule)
+        assertEquals("Synapse_1/learningRule  Synapse_2/learningRule", shell.run("ls net1/Synapse_*/learningRule"))
+    }
+
+    @Test
+    fun `patterns and bare names do not reach into the properties of models`() {
+        val shell = shellWithNetwork()
+        assertEquals(setOf("Workspace", "net1", "Neuron_1", "Neuron_2", "Synapse_1"), shell.run("ls /**").split("  ").toSet())
+        assertTrue(shell.run("show updateRule").startsWith("Not found: updateRule"), shell.run("show updateRule"))
+        assertTrue(shell.run("show net1/Neuron_1/*").startsWith("Not found"), shell.run("show net1/Neuron_1/*"))
+        assertTrue(shell.run("show **/updateRule").startsWith("Not found"), shell.run("show **/updateRule"))
+        assertTrue(shell.run("show net1/**/Neuron_1/updateRule").startsWith("Neuron_1/updateRule (LinearRule)"))
+    }
+
+    @Test
+    fun `what a property holds can't be removed or cleared`() {
+        val shell = shellWithNetwork()
+        assertEquals("updateRule can't be removed.", shell.run("rm net1/Neuron_1/updateRule"))
+        assertEquals("updateRule can't be cleared.", shell.run("clear net1/Neuron_1/updateRule"))
+    }
+
+    @Test
+    fun `get and set at the workspace still ask for a path`() {
+        val shell = shellWithNetwork()
+        assertEquals("Usage: get [path] <property>", shell.run("get activation"))
+        assertEquals("Usage: set [path] key=value ...", shell.run("set activation=1"))
+    }
+
+    @Test
+    fun `completion inside an object offers its properties`() {
+        val shell = shellWithNetwork()
+        assertEquals("cd net1/Neuron_1/updateRule ", shell.complete("cd net1/Neuron_1/upd").line)
+        assertEquals("cd net1/Neuron_1 ", shell.complete("cd net1/Neuron_1").line)
+        shell.run("cd net1/Neuron_1")
+        assertEquals("cd updateRule ", shell.complete("cd upd").line)
+        assertEquals("set updateRule=Sigmoidal ", shell.complete("set updateRule=Sigmoidal").line)
+        assertEquals("set updateRule.slope=", shell.complete("set updateRule.sl").line)
+        shell.run("cd updateRule")
+        assertEquals("set slope=", shell.complete("set sl").line)
+        assertEquals("get slope ", shell.complete("get sl").line)
+        assertEquals("set slope=2 upperBound=", shell.complete("set slope=2 upper").line)
+    }
+
+    @Test
+    fun `completion inside a network offers its properties before names from elsewhere`() {
+        val shell = shellWithNetwork()
+        shell.run("cd net1")
+        val completion = shell.complete("set t")
+        assertEquals("set time", completion.line)
+        assertEquals(setOf("timeStep", "timeType"), completion.options.toSet())
+        assertEquals("set Neuron_", shell.complete("set neu").line)
+        shell.run("add collection numNeurons=2")
+        assertEquals("set time", shell.complete("set t").line)
     }
 
     @Test
@@ -1131,6 +1233,46 @@ class CommandShellTest {
     }
 
     @Test
+    fun `settings after a dot complete`() {
+        val shell = shellWithNetwork()
+        assertEquals("set net1/Neuron_1 updateRule.slope=", shell.complete("set net1/Neuron_1 updateRule.sl").line)
+        assertEquals("get net1/Neuron_1 updateRule.slope ", shell.complete("get net1/Neuron_1 updateRule.sl").line)
+        assertEquals("ls net1 where updateRule.slope", shell.complete("ls net1 where updateRule.sl").line)
+        assertEquals("set net1/Neuron_1 updateRule.addNoise=true ", shell.complete("set net1/Neuron_1 updateRule.addNoise=t").line)
+        assertEquals("ls net1 where updateRule.addNoise=true ", shell.complete("ls net1 where updateRule.addNoise=t").line)
+        assertEquals("get net1/Neuron_1 updateRule where activation", shell.complete("get net1/Neuron_1 updateRule where activ").line)
+        assertEquals("ls net1 where updateRule.addNoise = true ", shell.complete("ls net1 where updateRule.addNoise = t").line)
+        assertEquals("add hopfield layout=Line layout.orientation=", shell.complete("add hopfield layout=Line layout.ori").line)
+
+        val completion = shell.complete("set net1/Neuron_1 updateRule.")
+        assertEquals("set net1/Neuron_1 updateRule.", completion.line)
+        assertTrue("updateRule.slope" in completion.options, "${completion.options}")
+    }
+
+    @Test
+    fun `settings after a dot are those of a type chosen earlier on the line, which is not applied`() {
+        val shell = shellWithNetwork()
+        val line = "set net1/Neuron_* updateRule=IntegrateAndFire updateRule."
+        assertTrue("updateRule.threshold" in shell.complete(line).options, "${shell.complete(line).options}")
+        assertFalse("updateRule.slope" in shell.complete(line).options)
+        assertEquals("Linear", shell.run("get net1/Neuron_1 updateRule"))
+    }
+
+    @Test
+    fun `settings of update rules that differ are offered only in a condition or once one type is chosen`() {
+        val shell = shellWithNetwork()
+        shell.run("set net1/Neuron_2 updateRule=IntegrateAndFire")
+        for (line in listOf("set net1/Neuron_* updateRule.", "get net1/Neuron_* updateRule.", "set net1/Neuron_* updateRule.sl")) {
+            assertEquals(line, shell.complete(line).line)
+            assertEquals(emptyList<String>(), shell.complete(line).options, line)
+        }
+        assertEquals("set net1/Neuron_* updateRule=Linear updateRule.slope=", shell.complete("set net1/Neuron_* updateRule=Linear updateRule.sl").line)
+        assertEquals("ls net1 where updateRule.slope", shell.complete("ls net1 where updateRule.sl").line)
+        assertEquals("ls net1 where updateRule.threshold", shell.complete("ls net1 where updateRule.thr").line)
+        assertEquals("Neuron_1", shell.run("ls net1 where updateRule.slope=1"))
+    }
+
+    @Test
     fun `get completes facts as well as properties`() {
         val shell = shellWithNetwork()
         assertEquals("get net1/Neuron_1 fanOut ", shell.complete("get net1/Neuron_1 fanO").line)
@@ -1153,6 +1295,23 @@ class CommandShellTest {
         assertEquals("ls net1 where type=Synapse ", shell.complete("ls net1 where type=Syn").line)
         assertEquals("ls net1 where type = Synapse ", shell.complete("ls net1 where type = Syn").line)
         assertEquals("ls net1 where clamped=true ", shell.complete("ls net1 where clamped=t").line)
+    }
+
+    @Test
+    fun `where completes a value containing spaces so that the condition can be run`() {
+        val shell = shellWithNetwork()
+        val line = shell.complete("ls net1 where updateRule.clippingType=P").line
+        assertEquals("ls net1 where updateRule.clippingType=\"Piecewise linear\" ", line)
+        assertEquals("Neuron_1  Neuron_2", shell.run(line))
+        assertEquals("Neuron_1  Neuron_2", shell.run(shell.complete("ls net1 where type=Neuron and updateRule.clippingType=P").line))
+    }
+
+    @Test
+    fun `a condition on a property of the current location completes from that location`() {
+        val shell = shellWithNetwork()
+        shell.run("cd net1/Neuron_1")
+        assertEquals("get updateRule where activation", shell.complete("get updateRule where activ").line)
+        assertFalse("slope" in shell.complete("get ../Neuron_* updateRule where ").options)
     }
 
     @Test

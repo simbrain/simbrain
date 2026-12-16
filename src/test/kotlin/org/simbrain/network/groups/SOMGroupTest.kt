@@ -60,14 +60,14 @@ class SOMNetworkTest {
         assertEquals(som.initialLearningRate, som.somLearningRate)
         assertEquals(som.initNeighborhoodSize, som.neighborhoodSize)
 
-        // Decay with default values
+        // Decay with nonzero values
         som.learningDecayRate = 0.002
         som.neighborhoodDecayAmount = 0.05
 
         repeat(3) {
             net.update()
         }
-        assertEquals(99.85, som.neighborhoodSize, 0.001)
+        assertEquals(som.initNeighborhoodSize - 3 * 0.05, som.neighborhoodSize, 0.001)
         assertEquals(0.05964, som.somLearningRate, 0.00001)
     }
 }

@@ -664,7 +664,7 @@ private val SIDEBAR = """
 
     - RoBERTa trains the same design longer, on more text, and drops the second task.
     - DistilBERT and ALBERT are smaller versions that keep most of the accuracy.
-    - Sentence-BERT (SBERT) turns BERT's output vectors into one vector per sentence (see the next section).
+    - Sentence-BERT (SBERT) turns BERT's output vectors into one vector per sentence (see [Word and sentence embeddings](#word-and-sentence-embeddings)).
     - Domain versions such as FinBERT (finance), SciBERT (science) and BioBERT (biomedicine) continue training on specialized text.
 
     ## Word and sentence embeddings

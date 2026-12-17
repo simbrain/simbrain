@@ -56,7 +56,7 @@ val discreteHopfieldSim = newSim {
             - `Show trained correlations`: Opens a corr plot of the patterns trained with this panel's train buttons, each shown as a small picture. A pattern a few units away from a built-in one is labelled like `Circle ~3`, otherwise it is numbered, and `×2` means it was trained twice. `Randomize weights` clears the list.
             - `Train once on current pattern`: Applies one Hebbian learning step, storing whatever pattern is currently on the neurons in the weights. The anti-pattern (all activations flipped) is stored along with it. Press it repeatedly to strengthen the memory.
             - `Capacity` tab, pattern slider: Loads one of the randomly generated test patterns into the network.
-            - `Capacity` tab, `Capacity test`: Opens a dialog of test settings (described in _How the Capacity Test Works_ below), then runs the test and plots the results.
+            - `Capacity` tab, `Capacity test`: Opens a dialog of test settings (described in [How the Capacity Test Works](#how-the-capacity-test-works)), then runs the test and plots the results.
 
             ## Background on Memory Capacity
             

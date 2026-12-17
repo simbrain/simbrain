@@ -182,7 +182,7 @@ val avoider = newSim {
 
         # Simulation Details
 
-        In this simulation, the Braitenberg vehicle has the characteristics of an avoider where it demonstrates movement similar to vehicle 2a (the coward vehicle) from Braitenberg's book (see link below). Note that the connections are not the same as in Braitenberg's book.
+        In this simulation, the Braitenberg vehicle has the characteristics of an avoider where it demonstrates movement similar to vehicle 2a (the coward vehicle) from Braitenberg's book (see [References](#references)). Note that the connections are not the same as in Braitenberg's book.
 
         The agent will orient to the left if its right sensor is activated by an object on its right side, moving away from it. If it senses an object on its left side, the agent will orient to the right and move away from the object.
 

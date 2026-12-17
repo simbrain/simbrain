@@ -133,9 +133,9 @@ val edgeOfChaos = newSim("edgeOfChaos") {
         # Edge of Chaos Embodied
                 
         This simulation is an experimental study of how representations in a reservoir network are effected in different dynamic regimes: chaos, edge of chaos, and ordered. This simulation
-        builds upon the work in the `Edge of Chaos bitstream` simulation, specifically, the work of Nils Bertschinger and Thomas Natschläger, _Real-time computation at the edge of chaos in
-        recurrent neural networks_. For an in-depth description and illustration of the different dynamical regimes, refer to the `Edge of Chaos bitstream` simulation. 
-        The main goal of this simulation, similar to the other `Edge Of Chaos` simulation, is to find the edge of chaos and visualize its effects on an agent's representation of an object. Please note,
+        builds upon the work in the [Edge of chaos bit stream](<sim:Edge of chaos bit stream>) simulation, specifically, the work of Nils Bertschinger and Thomas Natschläger, _Real-time computation at the edge of chaos in
+        recurrent neural networks_. For an in-depth description and illustration of the different dynamical regimes, refer to the [Edge of chaos bit stream](<sim:Edge of chaos bit stream>) simulation. 
+        The main goal of this simulation, similar to that simulation, is to find the edge of chaos and visualize its effects on an agent's representation of an object. Please note,
         we have not finished studying this network so if you find any patterns or structure, let us know!
                 
         # Simulation Details

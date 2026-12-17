@@ -81,7 +81,7 @@ val competitiveSim = newSim {
         - `Normalize inputs`: Turn it off and commit as before. One unit takes every pattern, because its weights grow toward `1` on the pattern's inputs, so it responds `1.0` to every pattern that shares an input.
         - `Use leaky learning`: Losing units drift slowly toward each input, which helps a little by bringing unused units into play.
 
-        The `Competitive network (shapes)` simulation plays the same game with five pictures on a `10`x`10` input grid.
+        The [Competitive network (shapes)](<sim:Competitive network (shapes)>) simulation plays the same game with five pictures on a `10`x`10` input grid.
 
         # References
 

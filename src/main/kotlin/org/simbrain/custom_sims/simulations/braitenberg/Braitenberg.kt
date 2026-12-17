@@ -135,7 +135,7 @@ val braitenbergSim = newSim {
         
         For a quick sense of what is possible in this simulation, press `play` to run the simulation, click in the world window and press `T` to turn on trails, and [observe the pattern they make](https://bsky.app/profile/jyoshimi.bsky.social/post/3lsbun2wtdc2d).
          
-        For more simulations you can skip to the "Activities" section below.
+        For more simulations you can skip to the [Activities](#activities) section.
         
         # Simulation Details
         

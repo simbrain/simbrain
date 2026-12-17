@@ -133,7 +133,7 @@ val edgeOfChaosBitStream = newSim("edgeOfChaosBitStream") {
         2) The **separation property** builds upon the concept of the fading memory property, stating that with the influx of new inputs, a network will produce
         new representations. However, we do not want an excessive amount of separation. For instance, if the representations of two types of flowers are provided to
         a reservoir network, the network should still know that the object is a flower with a clear distinction in representation; but, not such a large distinction that it
-        differentiates the two flowers entirely (an example of this can be tested in the `Edge Of Chaos Embodied` simulation).
+        differentiates the two flowers entirely (an example of this can be tested in the [Edge of chaos embodied](<sim:Edge of chaos embodied>) simulation).
 
         Tying these properties to the three different states, an ordered state will have weakened fading and weakened separation of representations, where its activation
         patterns will be pulled into a cyclic cycle. In this state, its difference will quickly decay. A chaotic state will have both properties however, with an excessive

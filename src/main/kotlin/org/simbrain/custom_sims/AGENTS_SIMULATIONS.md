@@ -406,6 +406,15 @@ Markdown reminders:
 - `__word__` or `**word**` for bold
 - `` `word` `` for inline code
 
+### Links to Headings and Other Simulations
+
+- To a heading in the same document: `[Activities](#activities)`. Anchors are made from the heading text as on GitHub: lower case, no punctuation, hyphens for spaces. `## Activity 1: Train the network` is `#activity-1-train-the-network`.
+- To another simulation: `[XOR](sim:XOR)`, using its exact name in `RegisteredSimulations.kt`. A name with spaces needs angle brackets: `[Evolve XOR](<sim:Evolve XOR>)`. Leave the brackets out when there are no spaces, since the link is dead with them. Clicking the link asks the user whether to open the simulation.
+
+Link another simulation where it is first mentioned, and again where the reader is told to go to it, rather than writing out its menu path. In a series meant to be done in order, end the activities with a `**Next:**` line that links the next simulation.
+
+`DocLinksTest` checks these links in all simulation documentation, so it fails when a simulation or heading that something links to is renamed.
+
 ### Adding Images to Documentation
 
 Images can be embedded in sidebar documentation using the `//localfiles/` path prefix:

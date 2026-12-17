@@ -117,7 +117,7 @@ val gapJunctionBasics = newSim("gap_junction_basics") {
           conductance.
         - Inject current into both cells of the pair at once. When their potentials are equal no current flows
           through the junction.
-        - Try `Simulations > Neuroscience > Gap junctions > Coupled sheet (retina)` to see gap junctions spread signals across a
+        - Try [Coupled sheet (retina)](<sim:Coupled sheet (retina)>) to see gap junctions spread signals across a
           two-dimensional sheet of cells.
         """.trimIndent(),
         width = 340

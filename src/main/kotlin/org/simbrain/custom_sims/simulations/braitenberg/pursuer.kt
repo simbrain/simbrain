@@ -156,7 +156,7 @@ val pursuer = newSim {
 
         # Simulation Details
 
-        In this simulation, the Braitenberg vehicle has the characteristics of a pursuer where it demonstrates movement similar to vehicle 2b (the aggressive vehicle) from Braitenberg's book (see link below).
+        In this simulation, the Braitenberg vehicle has the characteristics of a pursuer where it demonstrates movement similar to vehicle 2b (the aggressive vehicle) from Braitenberg's book (see [References](#references)).
 
         The agent will move to the left if its left sensor is activated by an object on its left side, heading straight towards it. And if it senses a source on its right side, the agent will move to the right and straight towards the object. 
 

@@ -245,7 +245,7 @@ val cnnMNIST = newSim {
 
         ## Activity 3: Test generalization
 
-        Press `Test generalization`. Compare the results with the `Feed-forward MNIST` simulation: the CNN usually keeps more of its accuracy on digits shifted a pixel or two, because max pooling lets a feature move slightly without changing the pooled output. Both networks fail once digits move several pixels, since the final dense layer still depends on where the pooled features are.
+        Press `Test generalization`. Compare the results with the [Feed-forward MNIST](<sim:Feed-forward MNIST>) simulation: the CNN usually keeps more of its accuracy on digits shifted a pixel or two, because max pooling lets a feature move slightly without changing the pooled output. Both networks fail once digits move several pixels, since the final dense layer still depends on where the pooled features are.
         """.trimIndent()
     )
 }

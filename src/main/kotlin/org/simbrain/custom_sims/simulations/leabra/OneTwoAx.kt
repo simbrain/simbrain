@@ -632,7 +632,7 @@ This simulation illustrates three principles:
 3. One [dopamine](https://en.wikipedia.org/wiki/Dopamine) signal reaches every stripe. Because each stripe tags its
    own decisions, the same dopamine can teach the stripes different roles.
 
-This simulation builds on the `Learned gating` simulation, earlier in this Leabra series, where one stripe learned
+This simulation builds on the [Learned gating](<sim:Learned gating>) simulation, earlier in this Leabra series, where one stripe learned
 when to open from dopamine. What it adds is a second stripe and a task that needs both.
 
 # Simulation Details

@@ -54,7 +54,7 @@ val leabraInhibition = newSim("leabra_inhibition") {
         [Leabra](https://github.com/emer/leabra) this is modeled by computing inhibition for a whole layer at once.
         The result is that only a small fraction of units in a layer are active at a time, however strong the input.
 
-        This simulation builds on the `Point neuron` simulation, earlier in this Leabra series. Each unit is that
+        This simulation builds on the [Point neuron](<sim:Point neuron>) simulation, earlier in this Leabra series. Each unit is that
         neuron, and layer inhibition reaches it as its inhibitory conductance.
 
         # Simulation Details
@@ -115,6 +115,8 @@ val leabraInhibition = newSim("leabra_inhibition") {
         ## Activity 4: New inputs
         1. Press play if the simulation is not running, and click `New input pattern` a few times.
             - Different units win each time, but about the same fraction of the layer is active.
+
+        **Next:** [Error-driven learning](<sim:Error-driven learning>) connects layers like this one and teaches them to name pictures.
 
         # References
 

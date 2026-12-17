@@ -412,7 +412,7 @@ val categoricalPerception = newSim {
         - **Input**: circle, ellipse, square, or rectangle at a random position,
           size uniformly drawn from [$INPUT_MIN_SIZE, $INPUT_MAX_SIZE]
         - **Target**: same shape centered on a ${TARGET_GRID}×${TARGET_GRID} grid at fixed size $TARGET_SIZE,
-          followed by $NUM_LABEL_UNITS label units (see Training Conditions below)
+          followed by $NUM_LABEL_UNITS label units (see [Training Conditions](#training-conditions))
         - **Samples**: $SAMPLES_PER_CLASS per class × 4 classes = ${SAMPLES_PER_CLASS * 4} total
           (80% train / 20% test)
 

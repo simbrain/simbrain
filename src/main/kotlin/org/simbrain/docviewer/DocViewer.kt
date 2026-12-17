@@ -1,3 +1,7 @@
+/**
+ * The model behind documentation panels: markdown text and the html made from it. Colors that depend on the theme are
+ * added by [DocViewerViewPanel].
+ */
 package org.simbrain.docviewer
 
 import org.intellij.lang.annotations.Language
@@ -23,6 +27,10 @@ class DocViewer: EditableObject {
         2. Second item 
           - Unordered item with **bold** in one style
           - Unordered item with __bold__ in one style
+
+        # Links
+        - To a heading in this document: [Local image](#local-image)
+        - To a simulation, by its name in the Simulations menu: [Evolve XOR](<sim:Evolve XOR>)
 
         # Remote image     
         
@@ -97,8 +105,7 @@ class DocViewer: EditableObject {
                 </style>
             </head>
         """.trimIndent()
-        val body = HtmlGenerator(text, parsedTree, flavour)
-            .generateHtml()
+        val body = addHeadingAnchors(HtmlGenerator(text, parsedTree, flavour).generateHtml())
             .replace("//localfiles/", "file:${userDir}/")
         renderedText = "<html>${head}<body>${body}</body></html>"
     }

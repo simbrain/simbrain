@@ -11,8 +11,10 @@ import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea
 import org.pmw.tinylog.Logger
 import org.simbrain.console.CommandConsolePanel
 import org.simbrain.console.savedCommandHistory
+import org.simbrain.custom_sims.NewSimulation
 import org.simbrain.custom_sims.simulations
 import org.simbrain.docviewer.DocViewerViewPanel
+import org.simbrain.docviewer.findSimulationByName
 import org.simbrain.util.*
 import org.simbrain.util.genericframe.GenericFrame
 import org.simbrain.util.genericframe.GenericJInternalFrame
@@ -568,19 +570,38 @@ object SimbrainDesktop {
         scriptMenu.addMenuListener(object : MenuListener {
             override fun menuSelected(e: MenuEvent) {
                 scriptMenu.removeAll()
-                simulations.addToMenu(scriptMenu) { sim ->
-                    workspace.launch {
-                        workspace.stop()
-                        if (confirmDiscardChanges()) {
-                            sim.run(this@SimbrainDesktop)
-                        }
-                    }
-                }
+                simulations.addToMenu(scriptMenu) { sim -> openSimulation(sim) }
             }
             override fun menuDeselected(e: MenuEvent) {}
             override fun menuCanceled(e: MenuEvent) {}
         })
         return scriptMenu
+    }
+
+    /** Run [sim] in place of what is in the workspace, after offering to save unsaved changes. */
+    private fun openSimulation(sim: NewSimulation) {
+        workspace.launch {
+            workspace.stop()
+            if (confirmDiscardChanges()) {
+                sim.run(this@SimbrainDesktop)
+            }
+        }
+    }
+
+    /** Ask whether to open the simulation with this name in the Simulations menu, for links in documentation. */
+    fun openLinkedSimulation(name: String) {
+        val sim = findSimulationByName(name)
+        if (sim == null) {
+            showMessage("There is no simulation named \"$name\".", MessageKind.WARNING, title = "Simulation not found")
+        } else if (showConfirm(
+                "It will replace what is in the workspace now.",
+                okLabel = "Open",
+                heading = "Open the simulation \"$name\"?",
+                title = "Open simulation"
+            )
+        ) {
+            openSimulation(sim)
+        }
     }
 
     private fun createFileMenu(): JMenu {

@@ -293,7 +293,7 @@ val somNetSmells = newSim {
 
         1. Press `Auto tour` to watch the mouse tour the objects by itself until the SOM has nearly
            finished learning. Or press `Run` and drag the mouse near different objects yourself.
-        2. Each object's label appears once the mouse has been near it (see `About the Labeling System`).
+        2. Each object's label appears once the mouse has been near it (see [About the Labeling System](#about-the-labeling-system)).
         3. Watch the labels as the SOM organizes the smells, and watch `Learning rate` and `N-size`
            shrink below the network.
 
@@ -343,7 +343,7 @@ val somNetSmells = newSim {
         - After `Auto tour` finishes, press `Run` and drag the mouse slowly in a straight line away
           from an object. The lit neuron walks across the map from the object's label toward the
           region where weak smells land
-        - The `SOM network (animals)` simulation shows the same kind of map with labeled features and no
+        - The [SOM network (animals)](<sim:SOM network (animals)>) simulation shows the same kind of map with labeled features and no
           movement to manage
 
         # References

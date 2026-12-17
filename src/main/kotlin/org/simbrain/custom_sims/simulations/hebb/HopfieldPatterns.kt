@@ -38,7 +38,7 @@ val hopfieldPatterns = newSim {
         
         In this simulation you can compare how patterns that overlap more or less to see how many you can get it to learn, based on their correlations.
         
-        For a more systematic approach to testing memory retrieval, try the `Discrete Hopfield` or `Continuous Hopfield` simulations, which have more features.
+        For a more systematic approach to testing memory retrieval, try the [Discrete Hopfield](<sim:Discrete Hopfield>) or [Continuous Hopfield](<sim:Continuous Hopfield>) simulations, which have more features.
         
         # Simulation Details
         

@@ -120,12 +120,12 @@ private fun izhikevichSidebar(arrays: Boolean, n: Int, p: Double) = """
     ${if (arrays) {
         "This version stores the neurons in a single neuron array and the synapses in a weight matrix, which is much " +
             "faster to simulate. A neuron array has one update rule, so every neuron here uses the excitatory " +
-            "parameters. See the companion simulation for the heterogeneous network as individual neurons."
+            "parameters. See [Izhikevich network (1000 neurons)](<sim:Izhikevich network (1000 neurons)>) for the heterogeneous network as individual neurons."
     } else {
         "This version uses individual neurons, collected in a neuron collection, and individual synapses, collected in " +
             "a synapse group (double-click its arrow to edit the synapses). Excitatory neurons vary from regular " +
-            "spiking to chattering and inhibitory neurons from fast spiking to low-threshold spiking. See the " +
-            "companion simulation for the same network as a neuron array."
+            "spiking to chattering and inhibitory neurons from fast spiking to low-threshold spiking. See " +
+            "[Izhikevich network (array)](<sim:Izhikevich network (array)>) for the same network as a neuron array."
     }}
 
     The time step is ${IZHIKEVICH_TIME_STEP} ms. This network is also used to benchmark Simbrain's performance.

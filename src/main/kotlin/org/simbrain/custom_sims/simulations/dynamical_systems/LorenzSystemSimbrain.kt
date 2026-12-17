@@ -307,7 +307,11 @@ val lorenzSystemSimbrain = newSim {
 
         ## Activity 2: Compare with the hand-coded version
 
-        Open the standard `Lorenz attractor` simulation alongside this one and run both with identical parameters. The trajectories should match, validating this pure Simbrain approach.
+        1. Click `Chaotic (standard)`, then `Reset to initial conditions`, and run the simulation. Note the shape of the trajectory in the projection plot.
+
+        2. Open the standard [Lorenz attractor](<sim:Lorenz attractor>) simulation, which takes the place of this one.
+
+        3. Do the same there. The trajectories should match, validating this pure Simbrain approach.
 
         ## Activity 3: Inspect the implementation
 

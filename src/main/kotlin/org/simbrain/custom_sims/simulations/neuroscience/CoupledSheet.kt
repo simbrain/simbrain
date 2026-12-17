@@ -86,7 +86,7 @@ val coupledSheet = newSim("gap_junction_coupled_sheet") {
         # Simulation Details
 
         Each light cell drives the horizontal cell in the same position. Each horizontal cell is joined by a gap
-        junction to the cells above, below, left, and right of it. As in `Gap junction basics`, the horizontal
+        junction to the cells above, below, left, and right of it. As in [Gap junction basics](<sim:Gap junction basics>), the horizontal
         cells are leaky integrators, so a signal fades as it spreads. Colors show activation, a squashed version of
         membrane potential.
 
@@ -154,8 +154,8 @@ val coupledSheet = newSim("gap_junction_coupled_sheet") {
         ## Explore further
         - In game mode, light just the ring of cells around the blind spot, then raise `Conductance`. The circled
           cell gets dimmer, not brighter. Why? Where does the current go?
-        - Try `Simulations > Neuroscience > Gap junctions > Gap junction basics` to see how two coupled cells behave.
-        - Try `Simulations > Neuroscience > Gap junctions > Traveling waves` to see what happens when the cells can
+        - Try [Gap junction basics](<sim:Gap junction basics>) to see how two coupled cells behave.
+        - Try [Traveling waves](<sim:Traveling waves>) to see what happens when the cells can
           spike.
 
         # References

@@ -98,7 +98,7 @@ val competitiveGridSim = newSim {
         """
             # Competitive Network (Shapes)
 
-            The same game as `Competitive network (simple)`, with a `10`x`10` grid of input nodes and five picture patterns. For how competitive learning works and the training strategy, see the [interactive tutorial](https://simbrain.net/misc/competitive_game/) or the simple simulation's documentation.
+            The same game as [Competitive network (simple)](<sim:Competitive network (simple)>), with a `10`x`10` grid of input nodes and five picture patterns. For how competitive learning works and the training strategy, see the [interactive tutorial](https://simbrain.net/misc/competitive_game/) or the simple simulation's documentation.
 
             # Simulation Details
 

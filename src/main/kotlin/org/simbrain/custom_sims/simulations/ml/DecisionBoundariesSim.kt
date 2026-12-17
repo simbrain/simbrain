@@ -149,7 +149,7 @@ val decisionBoundaries = newSim {
         - SVMs draw smooth, flexible boundaries and work well on small and medium datasets, but they need the right kernel width.
         - Random forests work well with little tuning and are often the strongest choice for tables of mixed features.
 
-        To try all four models on real datasets, see the simulation *Simulations › Machine learning › Model comparison*.
+        To try all four models on real datasets, see the [Model comparison](<sim:Model comparison>) simulation.
 
         # References
 

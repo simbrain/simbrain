@@ -197,7 +197,7 @@ val SOMSim = newSim {
           neurons around its winner all move toward it, so animals that won nearby neurons may move elsewhere,
           and `Learning rate` and `N-size` keep shrinking while only one animal is being learned. Press `Stop`
           when you have seen enough.
-        - The `SOM network (smell)` simulation applies the same ideas to smells sensed by a mouse moving through
+        - The [SOM network (smell)](<sim:SOM network (smell)>) simulation applies the same ideas to smells sensed by a mouse moving through
           a world of cheeses and flowers.
 
         # References

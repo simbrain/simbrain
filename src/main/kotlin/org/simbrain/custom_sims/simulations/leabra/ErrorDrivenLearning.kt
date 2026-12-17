@@ -80,8 +80,8 @@ val errorDrivenLearning = newSim("leabra_vocabulary") {
            most of its set, so the network can name it from part of it. Pictures that look alike share some units,
            which is where its mistakes come from.
 
-        This simulation builds on the `Point neuron` and `Layer inhibition` simulations, earlier in this Leabra
-        series. Every unit is a point neuron, and every layer has the same inhibition. What it adds is learning.
+        This simulation builds on the [Point neuron](<sim:Point neuron>) and
+        [Layer inhibition](<sim:Layer inhibition>) simulations, earlier in this Leabra series. Every unit is a point neuron, and every layer has the same inhibition. What it adds is learning.
 
         # Simulation Details
 
@@ -153,6 +153,9 @@ val errorDrivenLearning = newSim("leabra_vocabulary") {
         ## Explore further
         - Reset the weights and teach only `tree`. Then show `star` and `house`, which share its top half.
         - Open a layer's properties and change its inhibition gain to see how it affects learning.
+
+        **Next:** [Working memory (1 stripe)](<sim:Working memory (1 stripe)>) uses this learning in a network that
+        holds an item in memory.
 
         # References
 

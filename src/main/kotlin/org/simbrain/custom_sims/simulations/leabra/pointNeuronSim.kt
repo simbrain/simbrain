@@ -60,7 +60,7 @@ val pointNeuronSim = newSim("leabra_point_neuron") {
         point whose membrane potential is pulled up and down by three kinds of ion channels.
 
         This is the first of a series of Leabra simulations, each built on the ones before. The rest all use this
-        neuron.
+        neuron. The next one is [Layer inhibition](<sim:Layer inhibition>).
 
         # Simulation Details
 
@@ -102,6 +102,8 @@ val pointNeuronSim = newSim("leabra_point_neuron") {
         2. Set `Leak conductance` to 0.1, then raise `Excitatory input` slowly from 0.
             - Activation now starts at about 0.15 instead of 0.4. With less leak pulling it back to rest, the neuron
               responds to weaker input.
+
+        **Next:** [Layer inhibition](<sim:Layer inhibition>) puts many of these neurons in a layer and keeps only a few active at once.
 
         # References
 

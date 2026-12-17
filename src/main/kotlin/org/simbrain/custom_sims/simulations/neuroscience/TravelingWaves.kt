@@ -45,7 +45,7 @@ val travelingWaves = newSim("gap_junction_traveling_waves") {
         """
         # Traveling waves
 
-        In `Coupled sheet (retina)` the cells were passive, so a signal faded as it spread. Here each cell is excitable: a big enough kick sets off a brief
+        In [Coupled sheet (retina)](<sim:Coupled sheet (retina)>) the cells were passive, so a signal faded as it spread. Here each cell is excitable: a big enough kick sets off a brief
         spike of its own. A spiking cell pushes current into its neighbors through gap junctions, they spike in
         turn, and a wave crosses the whole sheet without fading.
 

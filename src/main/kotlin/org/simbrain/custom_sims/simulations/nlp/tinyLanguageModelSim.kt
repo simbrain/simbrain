@@ -547,7 +547,7 @@ private val TINY_LM_SIDEBAR = """
 
         ## Control Panel Settings
 
-        - `Train...` opens the trainer (see "Train the model" below).
+        - `Train...` opens the trainer (see [Train the model](#activity-1-train-the-model)).
         - `Reset weights` replaces the trained weights with new random ones and starts training over.
         - `Clear context` clears the text, the model's context window, and the activations shown in the diagram. Trained weights are kept.
         - `Show vocabulary` displays the tokens the model recognizes.

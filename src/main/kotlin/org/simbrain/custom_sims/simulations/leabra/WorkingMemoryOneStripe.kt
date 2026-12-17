@@ -83,13 +83,14 @@ val workingMemoryOneStripe = newSim("leabra_working_memory_1_stripe") {
         1. Working memory needs a gate. A memory that takes in everything loses what it was holding to the next
            distraction.
         2. Holding the right item is not enough. The rest of the network has to learn when and how to use what
-           memory holds, using the learning shown in the `Error-driven learning` simulation.
+           memory holds, using the learning shown in the [Error-driven learning](<sim:Error-driven learning>) simulation.
         3. Something has to decide when to open the gate. Here you turn it on by hand. In PBWM the basal ganglia
-           learn when to open it, which is the subject of a later simulation.
+           learn when to open it, which is the subject of the [Learned gating](<sim:Learned gating>) simulation.
 
         This simulation builds on the earlier simulations in this Leabra series: its units are the neuron from
-        `Point neuron`, each layer has the inhibition from `Layer inhibition`, and the network learns as in
-        `Error-driven learning`. What it adds is a working memory and a gate.
+        [Point neuron](<sim:Point neuron>), each layer has the inhibition from
+        [Layer inhibition](<sim:Layer inhibition>), and the network learns as in
+        [Error-driven learning](<sim:Error-driven learning>). What it adds is a working memory and a gate.
 
         # Simulation Details
 
@@ -158,6 +159,8 @@ val workingMemoryOneStripe = newSim("leabra_working_memory_1_stripe") {
         ## Explore further
         - After Activity 4, check `Use gate` and practice again. How quickly does the network recover?
         - With the gate on, remember `A`, then see `A` as a distractor. Would the gate have mattered?
+
+        **Next:** in [Learned gating](<sim:Learned gating>), the network learns when to open the gate.
 
         # References
 

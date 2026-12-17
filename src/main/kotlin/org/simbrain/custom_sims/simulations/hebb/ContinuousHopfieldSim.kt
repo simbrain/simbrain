@@ -49,11 +49,11 @@ val hopfieldSimContinuous = newSim {
             # Forgetting in a Hopfield-like attractor network
 
             This simulation is a model to study continuous Hopfield networks in conjunction with forgetting dynamics. This model was inspired
-            by Pereira-Obilinovic et al.'s work on the study of forgetting in attractor networks. To learn more about the model, see their paper below.
+            by Pereira-Obilinovic et al.'s work on the study of forgetting in attractor networks. To learn more about the model, see [their paper](#references).
 
             # Simulation Details
 
-            Unlike the discrete Hopfield simulation, this model uses continuous activation values and Euclidean distance when comparing recalled patterns.
+            Unlike the [Discrete Hopfield](<sim:Discrete Hopfield>) simulation, this model uses continuous activation values and Euclidean distance when comparing recalled patterns.
 
             ## Control Panel Settings
 
@@ -66,7 +66,7 @@ val hopfieldSimContinuous = newSim {
             - `Learning rate`: The Hebbian learning rate used when training. Larger values store a pattern in fewer presses.
             - `Train once on current pattern`: Applies one Hebbian learning step, storing whatever pattern is currently on the neurons in the weights. The anti-pattern is stored along with it. Press it repeatedly to strengthen the memory.
             - `Capacity` tab, pattern slider: Loads one of the randomly generated test patterns into the network.
-            - `Capacity` tab, `Capacity test`: Opens a dialog of test settings, then runs the test and plots the results. The settings are described in the `Discrete Hopfield` simulation's documentation.
+            - `Capacity` tab, `Capacity test`: Opens a dialog of test settings, then runs the test and plots the results. The settings are described in the [Discrete Hopfield](<sim:Discrete Hopfield>) simulation's documentation.
 
             # Activities
 
@@ -100,7 +100,7 @@ val hopfieldSimContinuous = newSim {
             that this version uses Euclidean distance for measuring pattern similarity (since activations are continuous values), while the discrete
             version uses Hamming distance (for binary patterns).
 
-            For detailed information on the background, theory, and usage of the capacity tests, see the `Discrete Hopfield` simulation's documentation,
+            For detailed information on the background, theory, and usage of the capacity tests, see the [Discrete Hopfield](<sim:Discrete Hopfield>) simulation's documentation,
             which includes:
             - Background on Hopfield network memory capacity (the classical 0.138N limit)
             - How forgetting mechanisms (weight decay and synaptic noise) affect memory stability

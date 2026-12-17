@@ -55,9 +55,9 @@ val modelComparison = newSim {
         """
         # Model Comparison
 
-        This simulation takes the four classifiers from *Simulations › Machine learning › Iris classifier* to three harder, real-world tables. Iris is small and clean, and its species separate clearly, even in a plot. These tables have more features, more classes, or more noise. The models disagree, some fail unless the data is prepared, and the classes overlap heavily in the plot. That makes them good practice for judging and comparing models.
+        This simulation takes the four classifiers from [Iris classifier](<sim:Iris classifier>) to three harder, real-world tables. Iris is small and clean, and its species separate clearly, even in a plot. These tables have more features, more classes, or more noise. The models disagree, some fail unless the data is prepared, and the classes overlap heavily in the plot. That makes them good practice for judging and comparing models.
 
-        Each table is a set of rows, one per example. Each column is a measured *feature*, and one column is the *class* to predict. To see how the four models draw their boundaries, try *Simulations › Machine learning › Decision boundaries*.
+        Each table is a set of rows, one per example. Each column is a measured *feature*, and one column is the *class* to predict. To see how the four models draw their boundaries, try [Decision boundaries](<sim:Decision boundaries>).
 
         # Simulation Details
 

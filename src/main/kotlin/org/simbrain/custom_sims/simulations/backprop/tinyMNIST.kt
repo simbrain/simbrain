@@ -111,7 +111,7 @@ val tinyMNIST = newSim {
         - Draw your own image. Press `Draw your own digit` (or right click on the image layer and select `Add Image World`), draw a digit, and see how the network does. It generally does poorly since it
         was trained on anti-aliased images.
 
-        - Press `Test generalization`. Accuracy on the original testing images is high, but it falls quickly when the same digits are shifted a pixel or two. The network has learned which pixels matter, not what shape a digit is, and has no notion that a shifted `7` is still a `7`. Set `Testing set` to a shifted set and press `Random test image` to see examples. Compare the `CNN MNIST` simulation, whose pooling layers tolerate small shifts better.
+        - Press `Test generalization`. Accuracy on the original testing images is high, but it falls quickly when the same digits are shifted a pixel or two. The network has learned which pixels matter, not what shape a digit is, and has no notion that a shifted `7` is still a `7`. Set `Testing set` to a shifted set and press `Random test image` to see examples. Compare the [CNN MNIST](<sim:CNN MNIST>) simulation, whose pooling layers tolerate small shifts better.
 
         ## Activity 3: Explore overfitting and early stopping
 

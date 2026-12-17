@@ -367,7 +367,7 @@ private suspend fun SimulationScope.setUpLearnedGating(workspace: Workspace) {
 private const val SIDEBAR = """
 # Learned gating
 
-In the `Working memory (1 stripe)` simulation, earlier in this Leabra series, you opened the working memory gate by
+In the [Working memory (1 stripe)](<sim:Working memory (1 stripe)>) simulation, earlier in this Leabra series, you opened the working memory gate by
 hand. Here the basal ganglia learn when to open it, by trial and error, guided by dopamine. This is the core idea of
 PBWM (prefrontal cortex basal ganglia working memory). It illustrates three principles:
 
@@ -448,8 +448,10 @@ play. Only `Practice $PRACTICE_SEQUENCES sequences` learns.
 
 ## Explore further
 - Reset and practice again, watching the dopamine message during the first few recalls of a new network.
-- Compare the plot to the one in the `Working memory (1 stripe)` simulation, where the gate was given. Why is
+- Compare the plot to the one in the [Working memory (1 stripe)](<sim:Working memory (1 stripe)>) simulation, where the gate was given. Why is
   learning slower here?
+
+**Next:** [1-2-AX](sim:1-2-AX) adds a second stripe, and a task that needs both.
 
 # References
 

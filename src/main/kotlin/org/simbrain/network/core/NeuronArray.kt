@@ -397,6 +397,7 @@ class NeuronArray(inputSize: Int) : ArrayLayer(inputSize), EditableObject, Attri
     context(Network)
     override fun update() {
         if (isClamped) {
+            inputs.fill(0.0)
             return
         }
         updateRule.apply(this, dataHolder)

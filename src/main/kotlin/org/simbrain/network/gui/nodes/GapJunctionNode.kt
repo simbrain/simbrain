@@ -85,7 +85,7 @@ class GapJunctionNode(
             updatePosition()
             updateAppearance()
         }.untilDisposed()
-        listOf(junction.neuron1, junction.neuron2).forEach { endpoint ->
+        junction.endpoints.forEach { endpoint ->
             endpoint.events.updateRuleChanged.on(dispatcher = Dispatchers.Swing) { _, _ -> updateAppearance() }.untilDisposed()
         }
         fun connectsEndpoints(model: NetworkModel) = model is Synapse &&

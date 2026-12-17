@@ -13,7 +13,6 @@ import org.simbrain.network.util.ScalarDataHolder
 import org.simbrain.util.SimbrainConstants.Polarity
 import org.simbrain.util.UserParameter
 import org.simbrain.util.math.SimbrainMath
-import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.propertyeditor.GuiEditable
 import org.simbrain.util.stats.ProbabilityDistribution
 import org.simbrain.workspace.AttributeContainer
@@ -27,7 +26,7 @@ import java.util.*
  * @author Jeff Yoshimi
  * @author Zoë Tosi
  */
-class Synapse : NetworkModel, EditableObject, AttributeContainer {
+class Synapse : Connection, AttributeContainer {
     override val attributeName get() = displayName
 
     private var _strength = 1.0
@@ -65,6 +64,8 @@ class Synapse : NetworkModel, EditableObject, AttributeContainer {
      * Target neuron to which the synapse is attached.
      */
     var target: Neuron
+
+    override val endpoints: List<Neuron> get() = listOf(source, target)
 
     /**
      * Whether this synapse should be visible in the GUI.
@@ -173,16 +174,6 @@ class Synapse : NetworkModel, EditableObject, AttributeContainer {
         }
 
     /**
-     * Indicates whether this type of synapse participates in the computation of weighted input.
-     */
-    @UserParameter(
-        label = "Enabled",
-        description = "Synapse is enabled. If disabled, it won't pass activation through",
-        order = 6
-    )
-    var isEnabled: Boolean = true
-
-    /**
      * Whether or not this synapse's strength can be changed by any means other than direct
      * user intervention.
      */
@@ -259,8 +250,7 @@ class Synapse : NetworkModel, EditableObject, AttributeContainer {
         this.target = target
         _strength = source.polarity.value(_strength)
         if (!this.overlapsExistingSynapse()) {
-            source.addToFanOut(this)
-            target.addToFanIn(this)
+            attach()
         }
         if (source.updateRule.activationIsVoltage) {
             spikeResponder = defaultSpikeResponder(source.updateRule)
@@ -526,17 +516,14 @@ class Synapse : NetworkModel, EditableObject, AttributeContainer {
          */
         get() = SimbrainMath.distance(source.location, target.location)
 
-    override suspend fun delete(): List<NetworkModel> {
-        // Remove references to this synapse from parent neurons
-        source.removeFromFanOut(this)
-        target.removeFromFanIn(this)
-        events.deleted.fire(this)
-        return listOf(this)
-    }
-
-    override suspend fun afterRestore(context: Any?) {
+    override fun attach() {
         source.addToFanOut(this)
         target.addToFanIn(this)
+    }
+
+    override fun detach() {
+        source.removeFromFanOut(this)
+        target.removeFromFanIn(this)
     }
 
     fun hardClear() {

@@ -10,13 +10,14 @@ import kotlinx.coroutines.Dispatchers
 import org.simbrain.network.events.GapJunctionEvents
 import org.simbrain.network.updaterules.interfaces.MembranePotentialProvider
 import org.simbrain.util.UserParameter
-import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.propertyeditor.GuiEditable
 
 class GapJunction @XStreamConstructor constructor(
     val neuron1: Neuron,
     val neuron2: Neuron
-) : NetworkModel(), EditableObject {
+) : Connection() {
+
+    override val endpoints: List<Neuron> get() = listOf(neuron1, neuron2)
 
     @Transient
     override val events: GapJunctionEvents = GapJunctionEvents()
@@ -37,13 +38,6 @@ class GapJunction @XStreamConstructor constructor(
             events.conductanceUpdated.fire()
         }
     )
-
-    @UserParameter(
-        label = "Enabled",
-        description = "Junction is enabled. If disabled, it passes no current.",
-        order = 2
-    )
-    var isEnabled: Boolean = true
 
     @UserParameter(
         label = "Increment",
@@ -73,8 +67,7 @@ class GapJunction @XStreamConstructor constructor(
 
     init {
         if (neuron1 !== neuron2 && neuron1.gapJunctions.none { it.connects(neuron1, neuron2) }) {
-            neuron1.addGapJunction(this)
-            neuron2.addGapJunction(this)
+            attach()
         }
         neuron1.events.locationChanged.on(Dispatchers.Default) { events.locationChanged.fire() }
         neuron2.events.locationChanged.on(Dispatchers.Default) { events.locationChanged.fire() }
@@ -138,16 +131,12 @@ class GapJunction @XStreamConstructor constructor(
         return neuron1 !== neuron2 && neuron1.gapJunctions.none { it !== this && it.connects(neuron1, neuron2) }
     }
 
-    override suspend fun delete(): List<NetworkModel> {
-        neuron1.removeGapJunction(this)
-        neuron2.removeGapJunction(this)
-        events.deleted.fire(this)
-        return listOf(this)
+    override fun attach() {
+        endpoints.forEach { it.addGapJunction(this) }
     }
 
-    override suspend fun afterRestore(context: Any?) {
-        neuron1.addGapJunction(this)
-        neuron2.addGapJunction(this)
+    override fun detach() {
+        endpoints.forEach { it.removeGapJunction(this) }
     }
 
     override val name: String

@@ -624,8 +624,15 @@ private fun wrappedText(
  * The window new dialogs should be owned by and centered on, so on a multi-monitor setup they open on the same
  * screen as Simbrain rather than the primary screen.
  */
-private fun activeWindow(): Window? = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow
-    ?: Frame.getFrames().firstOrNull { it.isVisible }
+private fun activeWindow(): Window? =
+    KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow?.nearestShowing()
+        ?: Frame.getFrames().firstOrNull { it.isVisible }
+
+/**
+ * This window if it is on screen, or else the closest of its owners that is. A dialog that has just closed can still
+ * be the active window for a moment, and a dialog owned by a closed one opens behind the main window.
+ */
+internal fun Window.nearestShowing(): Window? = generateSequence(this) { it.owner }.firstOrNull { it.isShowing }
 
 /**
  * Show long text, such as a stack trace or debug dump, in a non-modal dialog. The text wraps, can be selected, and

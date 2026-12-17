@@ -1588,6 +1588,31 @@ class CommandShellTest {
     }
 
     @Test
+    fun `connect joins a collection and an array with a weight matrix`() {
+        val shell = shellWithNetwork()
+        shell.run("add collection numNeurons=3 label=a")
+        shell.run("add array numNodes=5 in=net1")
+        assertEquals("Added WeightMatrix_1.", shell.run("connect net1/a net1/NeuronArray_1"))
+    }
+
+    @Test
+    fun `connect leaves layers that are already connected alone`() {
+        val shell = shellWithNetwork()
+        repeat(2) { shell.run("add array numNodes=5 in=net1") }
+        shell.run("connect net1/NeuronArray_1 net1/NeuronArray_2")
+        assertEquals("Added 0 weight matrices.", shell.run("connect net1/NeuronArray_1 net1/NeuronArray_2"))
+        assertEquals(1, shell.network().getModels<WeightMatrix>().size)
+
+        shell.run("add collection numNeurons=2 label=a")
+        shell.run("add collection numNeurons=3 label=b")
+        shell.run("connect net1/a net1/b")
+        assertEquals(
+            "Added nothing: net1/a and net1/b are already connected by a synapse group.",
+            shell.run("connect net1/a net1/b")
+        )
+    }
+
+    @Test
     fun `help groups commands`() {
         val listing = shellWithNetwork().run("help")
         assertTrue(listing.startsWith("Add\n  add"), listing)

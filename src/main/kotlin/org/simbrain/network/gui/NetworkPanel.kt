@@ -17,6 +17,7 @@ import org.piccolo2d.util.PBounds
 import org.piccolo2d.util.PPaintContext
 import org.simbrain.network.NetworkComponent
 import org.simbrain.network.connections.AllToAll
+import org.simbrain.network.connections.ConnectionStrategy
 import org.simbrain.network.core.*
 import org.simbrain.network.gui.MouseEventHandler.MouseCursor
 import org.simbrain.network.gui.dialogs.NetworkPreferences
@@ -903,146 +904,58 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
     }
 
     /**
-     * Connect source and target model items using a default action.
-     *
-     * For neuron groups or arrays, uses a weight matrix.
+     * Connect the source models to the selected ones with the first of [defaultConnections] that can join them: a
+     * weight matrix between neuron groups and arrays, or else synapses.
      */
     suspend fun connectSelectedModelsDefault(allowSelfConnection: Boolean = false) {
-
-        with(selectionManager) {
-
-            if (connectLayers()) {
-                return
-            }
-
-            connectFreeWeights(allowSelfConnection)
+        val sources = selectionManager.sourceModels
+        val targets = selectionManager.selectedModels
+        when (defaultConnections.firstOrNull { it.joins(sources, targets) }) {
+            weightMatrixConnection -> connectLayers()
+            synapseConnection -> connectNeurons(AllToAll().apply {
+                this.allowSelfConnection = allowSelfConnection
+                this.percentExcitatory = 100.0
+            })
         }
     }
 
     /**
-     * Connect source and target model items using a more custom action.
-     *
-     * For free weights, use the current connection manager
-     *
-     * For neuron groups use a synapse group
-     *
-     * For neuron arrays, open a dialog allowing selection (later when we have choices)
+     * Connect source neuron groups to selected ones with synapse groups, and source neurons to selected neurons using
+     * the connection strategy in the preferences.
      */
-    fun connectSelectedModelsCustom() {
-
-        // For neuron groups
-        selectionManager.connectNeuronCollections()
-
-        // TODO: Neuron Array case
-
-        // Apply network connection manager to free weights
-        applyConnectionStrategy()
-    }
-
-    /**
-     * Connect free neurons using a potentially customized [ConnectionStrategy]
-     */
-    fun applyConnectionStrategy() {
-        with(selectionManager) {
-            val sourceNeurons = filterSelectedSourceModels<Neuron>()
-            val targetNeurons = filterSelectedModels<Neuron>()
-            NetworkPreferences.connectionStrategy.connectNeurons(sourceNeurons, targetNeurons).addToNetworkAsync(network)
+    suspend fun connectSelectedModelsCustom() {
+        connectNeuronCollections()
+        val strategy = NetworkPreferences.connectionStrategy
+        makeAndAddWithUndo("Connect nodes") {
+            strategy.connectNeurons(
+                selectionManager.filterSelectedSourceModels<Neuron>(),
+                selectionManager.filterSelectedModels<Neuron>()
+            )
         }
     }
 
-    /**
-     * Connect free weights using AllToAll with 100% excitatory and no self-connections by default
-     */
-    suspend fun connectFreeWeights(allowSelfConnection: Boolean = false) {
-        with(selectionManager) {
-            val sourceNeurons = filterSelectedSourceModels<Neuron>() +
-                    filterSelectedSourceModels<NeuronCollection>().flatMap { it.neuronList }
-            val targetNeurons = filterSelectedModels<Neuron>() +
-                    filterSelectedModels<NeuronCollection>().flatMap { it.neuronList }
-            makeAndAddWithUndo("Connect nodes") {
-                AllToAll().apply {
-                    this.allowSelfConnection = allowSelfConnection
-                    this.percentExcitatory = 100.0
-                }.connectNeurons(sourceNeurons, targetNeurons)
-            }
-        }
-
+    /** Connect source neurons to selected neurons, with a neuron group standing for each of its neurons. */
+    private suspend fun connectNeurons(strategy: ConnectionStrategy) {
+        val sources = synapseConnection.endsIn(selectionManager.sourceModels)
+        val targets = synapseConnection.endsIn(selectionManager.selectedModels)
+        makeAndAddWithUndo("Connect nodes") { strategy.connectNeurons(sources, targets) }
     }
 
-    /**
-     * Connect [Layer] objects.
-     *
-     * @retrun false if the source and target selections did not have a [Layer]
-     */
-    private fun NetworkSelectionManager.connectLayers(): Boolean {
-        val sources = filterSelectedSourceModels(Layer::class.java)
-        val targets = filterSelectedModels(Layer::class.java)
-        if (sources.isNotEmpty() && targets.isNotEmpty()) {
-            // TODO: Ability to set defaults for weight matrix that is added
-            val addedMatrices = sources.cartesianProduct(targets)
-                .filter { (s, t) ->
-                    // Skip if WeightMatrix already exists between source and target
-                    s.outgoingConnectors.none { connector ->
-                        connector is WeightMatrix && connector.target == t
-                    }
-                }
-                .map { (s, t) ->
-                    WeightMatrix(s, t)
-                }
-            if (addedMatrices.isNotEmpty()) {
-                network.addNetworkModelsAsync(addedMatrices)
-                undoManager.addUndoableAction(
-                    description = "Connect layers",
-                    undo = { addedMatrices.forEach {it.delete()}},
-                    redo = {
-                        network.addNetworkModelsAsync(addedMatrices, usePlacementManager = false, useAutoAssignedId = false)
-                            .awaitAll()
-                        addedMatrices.forEach { it.afterRestore() }
-                    }
-                )
-            }
-            return true
+    /** Connect each source [Layer] to each selected one with a weight matrix, where there is none yet. */
+    suspend fun connectLayers() {
+        // TODO: Ability to set defaults for weight matrix that is added
+        makeAndAddWithUndo("Connect layers") {
+            weightMatrixConnection.openPairs(selectionManager.sourceModels, selectionManager.selectedModels)
+                .map { (source, target) -> WeightMatrix(source, target) }
         }
-        return false
     }
 
-    /**
-     * Connect first selected neuron groups with a synapse group, if any are selected.
-     *
-     * @retrun false if there source and target neurons did not have a neuron group.
-     */
-    fun NetworkSelectionManager.connectNeuronCollections(): List<SynapseGroup> {
-        val sourceCollections = filterSelectedSourceModels(NeuronCollection::class.java)
-        val targetCollections = filterSelectedModels(NeuronCollection::class.java)
-        val synapseGroups = (sourceCollections cartesianProduct targetCollections)
-            .filter { (src, tar) ->
-                // Skip if SynapseGroup already exists between source and target
-                src.outgoingSg.none { synapseGroup ->
-                    synapseGroup.target == tar
-                }
-            }
-            .map { (src, tar) ->
-                SynapseGroup(src, tar).also { network.addNetworkModelAsync(it) }
-            }
-
-        val synapseGroupSynapses = synapseGroups.associateWith { it.synapses.toList() }
-
-        if (synapseGroups.isNotEmpty()) {
-            undoManager.addUndoableAction(
-                description = "Connect neuron groups",
-                undo = { synapseGroups.map { launch { it.delete() } }.joinAll() },
-                redo = {
-                    synapseGroupSynapses.entries.map { (sg, synapses) ->
-                        launch {
-                            sg.restoreSynapses(synapses)
-                            network.addNetworkModel(sg, usePlacementManager = false, useAutoAssignedId = false)
-                            sg.afterRestore()
-                        }
-                    }.joinAll()
-                })
+    /** Connect each source neuron group to each selected one with a synapse group, where there is none yet. */
+    suspend fun connectNeuronCollections() {
+        makeAndAddWithUndo("Connect neuron groups") {
+            synapseGroupConnection.openPairs(selectionManager.sourceModels, selectionManager.selectedModels)
+                .map { (source, target) -> SynapseGroup(source, target) }
         }
-
-        return synapseGroups
     }
 
     private fun createMainToolBar() = CustomToolBar().apply {

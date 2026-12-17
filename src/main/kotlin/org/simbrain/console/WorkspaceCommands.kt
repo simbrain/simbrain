@@ -1506,21 +1506,23 @@ private suspend fun CommandShell.connect(arguments: Arguments): String {
     // both sides have some, and neuron arrays otherwise.
     val foundSources = targets(arguments.words[0])
     val foundDestinations = targets(arguments.words[1])
-    val sources = foundSources.filter(::isNeuronLike)
-    val destinations = foundDestinations.filter(::isNeuronLike)
-    if (sources.isEmpty() || destinations.isEmpty()) {
-        val sourceArrays = foundSources.filter { it.value is ArrayLayer }
-        val destinationArrays = foundDestinations.filter { it.value is ArrayLayer }
-        val emptyPath = when {
-            sourceArrays.isEmpty() -> arguments.words[0]
-            destinationArrays.isEmpty() -> arguments.words[1]
-            else -> null
+    if (!synapseConnection.joins(foundSources.models(), foundDestinations.models())) {
+        val sourceLayers = foundSources.filter { weightMatrixConnection.canEnd(it) }
+        val targetLayers = foundDestinations.filter { weightMatrixConnection.canEnd(it) }
+        if (sourceLayers.isEmpty() || targetLayers.isEmpty()) {
+            listOf(arguments.words[0] to foundSources, arguments.words[1] to foundDestinations).forEach { (path, found) ->
+                if (found.none { synapseConnection.canEnd(it) || weightMatrixConnection.canEnd(it) }) {
+                    fail("Nothing to connect in $path. Use neurons, collections, or neuron arrays.")
+                }
+            }
+            fail("Neuron arrays can't be connected to single neurons, only to other arrays and to collections.")
         }
-        if (emptyPath != null) fail("Nothing to connect in $emptyPath. Use neurons, collections, or neuron arrays.")
-        val network = networkOf(sourceArrays.first()) ?: fail("${sourceArrays.first().name} is not in a network.")
-        if (networkOf(destinationArrays.first()) !== network) fail("Source and target must be in the same network.")
-        return connectLayers(network, sourceArrays.map { it.value as Layer }, destinationArrays.map { it.value as Layer }, arguments)
+        val network = networkOf(sourceLayers.first()) ?: fail("${sourceLayers.first().name} is not in a network.")
+        if (networkOf(targetLayers.first()) !== network) fail("Source and target must be in the same network.")
+        return connectLayers(network, sourceLayers.models(), targetLayers.models(), arguments)
     }
+    val sources = foundSources.filter { synapseConnection.canEnd(it) }
+    val destinations = foundDestinations.filter { synapseConnection.canEnd(it) }
     val network = networkOf(sources.first()) ?: fail("${sources.first().name} is not in a network.")
     if (networkOf(destinations.first()) !== network) fail("Source and target must be in the same network.")
     val strategy = arguments.words.getOrNull(2)
@@ -1532,21 +1534,24 @@ private suspend fun CommandShell.connect(arguments: Arguments): String {
     val sourceCollection = sources.singleOrNull()?.value as? NeuronCollection
     val targetCollection = destinations.singleOrNull()?.value as? NeuronCollection
     if (sourceCollection != null && targetCollection != null) {
+        synapseGroupConnection.problem(listOf(sourceCollection), listOf(targetCollection))?.let {
+            return "Added nothing: ${arguments.words[0]} and ${arguments.words[1]} are $it."
+        }
         val group = SynapseGroup(sourceCollection, targetCollection, strategy)
         group.synapses.forEachIndexed { index, synapse -> configureSynapse(synapse, synapseOptions, index, group.synapses.size) }
         addModels(network, listOf(group), "Connect neuron collections")
         return "Added ${group.id} with ${group.synapses.size} synapse(s)."
     }
-    val synapses = strategy.connectNeurons(neuronsIn(sources), neuronsIn(destinations))
+    val synapses = strategy.connectNeurons(synapseConnection.endsIn(sources.models()), synapseConnection.endsIn(destinations.models()))
     synapses.forEachIndexed { index, synapse -> configureSynapse(synapse, synapseOptions, index, synapses.size) }
     val added = addModels(network, synapses, "Connect neurons")
     return "Added ${added.size} synapse(s)."
 }
 
 /** Joins each source layer to each target layer with a weight matrix, as connecting selected arrays does in the GUI. */
-private suspend fun CommandShell.connectLayers(network: Network, sources: List<Layer>, targets: List<Layer>, arguments: Arguments): String {
+private suspend fun CommandShell.connectLayers(network: Network, sources: List<NetworkModel>, targets: List<NetworkModel>, arguments: Arguments): String {
     if (arguments.words.size > 2) fail("Arrays are joined by a weight matrix, so no strategy is used: ${arguments.words[2]}")
-    val matrices = sources.flatMap { source -> targets.map { target -> WeightMatrix(source, target) } }
+    val matrices = weightMatrixConnection.openPairs(sources, targets).map { (source, target) -> WeightMatrix(source, target) }
     matrices.forEach { matrix -> arguments.options.forEach { (key, value) -> assign(matrix, key, value) } }
     addModels(network, matrices, "Connect neuron arrays")
     return if (matrices.size == 1) "Added ${matrices.single().id}." else "Added ${matrices.size} weight matrices."
@@ -1557,16 +1562,9 @@ private fun configureSynapse(synapse: Synapse, options: List<Map.Entry<String, S
     options.forEach { (key, value) -> assign(synapse, key, value, context) }
 }
 
-private fun isNeuronLike(node: Node) = node.value is Neuron || node.value is NeuronCollection
+private fun List<Node>.models(): List<NetworkModel> = mapNotNull { it.value as? NetworkModel }
 
-/** The neurons in [nodes], each once, since a pattern can match both a collection and the neurons in it. */
-private fun neuronsIn(nodes: List<Node>): List<Neuron> = nodes.flatMap { node ->
-    when (val value = node.value) {
-        is Neuron -> listOf(value)
-        is NeuronCollection -> value.neuronList
-        else -> emptyList()
-    }
-}.distinct()
+private fun ConnectionKind<*>.canEnd(node: Node) = node.value is NetworkModel && endsIn(listOf(node.value)).isNotEmpty()
 
 /**
  * The [keys] that can be set on [obj]. A key reached through a dot whose owner is also set on the line, as

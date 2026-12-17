@@ -589,20 +589,14 @@ class ConnectFromSourceAction(
             // Skip self-connections (strategy may allow them but wand typically shouldn't)
             if (synapse.source == synapse.target) continue
 
-            network.addNetworkModelAsync(synapse)
-            createdSynapses.add(synapse)
+            // The network turns down a synapse between neurons that are already connected
+            if (network.addNetworkModelAsync(synapse) != null) createdSynapses.add(synapse)
         }
     }
 
     override fun endAction(networkPanel: NetworkPanel, undoState: Map<Any, Any?>) {
         if (createdSynapses.isNotEmpty()) {
-            val synapses = createdSynapses.toList()
-            val network = networkPanel.network
-            networkPanel.undoManager.addUndoableAction(
-                description = "Wand: created ${synapses.size} synapses",
-                undo = { synapses.forEach { it.delete() } },
-                redo = { synapses.addToNetwork(network, usePlacementManager = false, useAutoAssignId = false) }
-            )
+            networkPanel.recordAddition(createdSynapses.toList(), "Wand: created ${createdSynapses.size} synapses")
         }
         createdSynapses.clear()
     }
@@ -675,20 +669,14 @@ class ConnectToNeighborsAction(
             // Skip self-connections
             if (synapse.source == synapse.target) continue
 
-            network.addNetworkModelAsync(synapse)
-            createdSynapses.add(synapse)
+            // The network turns down a synapse between neurons that are already connected
+            if (network.addNetworkModelAsync(synapse) != null) createdSynapses.add(synapse)
         }
     }
 
     override fun endAction(networkPanel: NetworkPanel, undoState: Map<Any, Any?>) {
         if (createdSynapses.isNotEmpty()) {
-            val synapses = createdSynapses.toList()
-            val network = networkPanel.network
-            networkPanel.undoManager.addUndoableAction(
-                description = "Wand: created ${synapses.size} synapses to neighbors",
-                undo = { synapses.forEach { it.delete() } },
-                redo = { synapses.addToNetwork(network, usePlacementManager = false, useAutoAssignId = false) }
-            )
+            networkPanel.recordAddition(createdSynapses.toList(), "Wand: created ${createdSynapses.size} synapses to neighbors")
         }
         createdSynapses.clear()
     }
@@ -748,7 +736,10 @@ class PruneWeightsAction(
             val network = networkPanel.network
             networkPanel.undoManager.addUndoableAction(
                 description = "Wand: pruned ${synapses.size} synapses",
-                undo = { synapses.addToNetwork(network, usePlacementManager = false, useAutoAssignId = false) },
+                undo = {
+                    synapses.addToNetwork(network, usePlacementManager = false, useAutoAssignId = false)
+                    synapses.forEach { it.afterRestore() }
+                },
                 redo = { synapses.forEach { it.delete() } }
             )
             prunedSynapses.clear()

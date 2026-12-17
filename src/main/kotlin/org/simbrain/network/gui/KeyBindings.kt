@@ -84,7 +84,7 @@ fun NetworkPanel.addKeyBindings() {
     bind("1") { selectionManager.convertSelectedNodesToSourceNodes() }
     bind(Shift + '2') { connectSelectedModelsDefault(allowSelfConnection = true) }
     bind("2") { launch { connectSelectedModelsDefault() } }
-    bind("3") { connectSelectedModelsCustom() }
+    bind("3") { launch { connectSelectedModelsCustom() } }
     bindTo("4", networkActions.connectWithGapJunction)
     bindTo("6", networkActions.selectIncomingWeightsAction)
     bindTo("7", networkActions.selectOutgoingWeightsAction)

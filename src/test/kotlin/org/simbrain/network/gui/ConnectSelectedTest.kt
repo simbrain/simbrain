@@ -6,16 +6,24 @@ package org.simbrain.network.gui
 
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.simbrain.network.core.GapJunction
 import org.simbrain.network.core.Network
 import org.simbrain.network.core.NetworkModel
 import org.simbrain.network.core.Neuron
 import org.simbrain.network.core.NeuronArray
+import org.simbrain.network.core.NeuronCollection
 import org.simbrain.network.core.Synapse
+import org.simbrain.network.core.SynapseGroup
+import org.simbrain.network.core.WeightMatrix
+import org.simbrain.network.updaterules.ContinuousSigmoidalRule
+import org.simbrain.util.onEdt
 import org.simbrain.util.point
+import javax.swing.Action
 
 class ConnectSelectedTest : NetworkPanelDeleteUndoTestBase() {
 
@@ -72,5 +80,147 @@ class ConnectSelectedTest : NetworkPanelDeleteUndoTestBase() {
 
         assertTrue(network.getModels<Synapse>().isEmpty())
         assertNull(panel.undoManager.undo())
+    }
+
+    private suspend fun Network.addCollection(size: Int): NeuronCollection {
+        val collection = NeuronCollection(addNeurons(size))
+        addNetworkModel(collection, usePlacementManager = false)
+        return collection
+    }
+
+    /** Whether [action] is enabled, and its tooltip, once it has caught up with the selection. */
+    private fun stateOf(action: Action): Pair<Boolean, String> =
+        onEdt { action.isEnabled to action.getValue(Action.SHORT_DESCRIPTION) as String }
+
+    @Test
+    fun `a neuron group connects to a single neuron with a synapse from each of its neurons`() = runBlocking {
+        val collection = network.addCollection(3)
+        val (neuron) = network.addNeurons(1)
+        selectSourceAndTarget(listOf(collection), listOf(neuron))
+
+        assertTrue(stateOf(panel.networkActions.connectSelectedModels).first)
+        assertFalse(stateOf(panel.networkActions.connectWithWeightMatrix).first)
+        panel.connectSelectedModelsDefault()
+
+        assertEquals(collection.neuronList.toSet(), neuron.fanIn.map { it.source }.toSet())
+    }
+
+    @Test
+    fun `an array and a single neuron can't be connected and the action says what can be`() = runBlocking {
+        val array = NeuronArray(3)
+        network.addNetworkModel(array)
+        val (neuron) = network.addNeurons(1)
+        selectSourceAndTarget(listOf(array), listOf(neuron))
+
+        val (enabled, tooltip) = stateOf(panel.networkActions.connectSelectedModels)
+        assertFalse(enabled)
+        assertTrue("(Disabled: select a source and a target that can be connected)" in tooltip, tooltip)
+    }
+
+    @Test
+    fun `layers are connected once by a weight matrix, which undo and redo take away and bring back`() = runBlocking {
+        val (source, target) = List(2) { NeuronArray(2) }
+        network.addNetworkModels(source, target)
+        selectSourceAndTarget(listOf(source), listOf(target))
+        panel.connectSelectedModelsDefault()
+        panel.connectSelectedModelsDefault()
+        val matrix = network.getModels<WeightMatrix>().single()
+
+        panel.undoManager.undo()
+        assertTrue(source.outgoingConnectors.isEmpty() && target.incomingConnectors.isEmpty())
+        panel.undoManager.redo()
+        assertSame(matrix, source.outgoingConnectors.single())
+        assertSame(matrix, target.incomingConnectors.single())
+
+        selectSourceAndTarget(listOf(source), listOf(target))
+        val (enabled, tooltip) = stateOf(panel.networkActions.connectWithWeightMatrix)
+        assertFalse(enabled)
+        assertTrue("already connected by a weight matrix" in tooltip, tooltip)
+    }
+
+    @Test
+    fun `neuron groups are connected once by a synapse group, which undo and redo take away and bring back`() = runBlocking {
+        val source = network.addCollection(2)
+        val target = network.addCollection(3)
+        selectSourceAndTarget(listOf(source), listOf(target))
+        panel.connectSelectedModelsCustom()
+        panel.connectSelectedModelsCustom()
+        val group = network.getModels<SynapseGroup>().single()
+
+        panel.undoManager.undo()
+        assertTrue(network.getModels<SynapseGroup>().isEmpty())
+        assertTrue(target.neuronList.all { it.fanIn.isEmpty() })
+        panel.undoManager.redo()
+
+        assertSame(group, network.getModels<SynapseGroup>().single())
+        assertEquals(6, group.synapses.size)
+        assertSame(group, source.outgoingSg.single())
+        assertTrue(target.neuronList.all { it.fanIn.size == 2 })
+    }
+
+    @Test
+    fun `connecting neurons with the strategy in the preferences can be undone`() = runBlocking {
+        val sources = network.addNeurons(10)
+        val targets = network.addNeurons(10)
+        selectSourceAndTarget(sources, targets)
+        panel.connectSelectedModelsCustom()
+        assertTrue(network.getModels<Synapse>().isNotEmpty())
+
+        panel.undoManager.undo()
+
+        assertTrue(network.getModels<Synapse>().isEmpty())
+        assertTrue(targets.all { it.fanIn.isEmpty() })
+        assertEquals(20, network.getModels<Neuron>().size)
+    }
+
+    @Test
+    fun `a gap junction needs two voltage neurons that have none between them`() = runBlocking {
+        val (a, b) = network.addNeurons(2)
+        val action = panel.networkActions.connectWithGapJunction
+        selectOnly(listOf(a, b))
+        assertTrue("membrane potential" in stateOf(action).second, stateOf(action).second)
+
+        listOf(a, b).forEach { it.updateRule = ContinuousSigmoidalRule() }
+        panel.selectionManager.clear()
+        selectOnly(listOf(a, b))
+        assertTrue(stateOf(action).first)
+
+        network.addNetworkModel(GapJunction(b, a))
+        panel.selectionManager.clear()
+        selectOnly(listOf(a, b))
+        assertFalse(stateOf(action).first)
+        assertTrue("already connected by a gap junction" in stateOf(action).second, stateOf(action).second)
+    }
+
+    @Test
+    fun `undoing a wand prune lets the synapse carry signal again`() = runBlocking {
+        val (source, target) = network.addNeurons(2)
+        val synapse = Synapse(source, target, 0.1)
+        network.addNetworkModel(synapse)
+        val prune = PruneWeightsAction(threshold = 0.5)
+        prune.beginAction(panel)
+        prune.apply(synapse, panel, mutableMapOf())
+        prune.endAction(panel, emptyMap())
+        assertNull(source.fanOut[target])
+
+        panel.undoManager.undo()
+
+        assertSame(synapse, source.fanOut[target])
+        assertEquals(listOf(synapse), target.fanIn.toList())
+    }
+
+    @Test
+    fun `a wand stroke over connected neurons does not record their synapse as its own`() = runBlocking {
+        val (source, target) = network.addNeurons(2)
+        val synapse = Synapse(source, target)
+        network.addNetworkModel(synapse)
+        selectSourceAndTarget(listOf(source), listOf(target))
+        val connect = ConnectFromSourceAction()
+        connect.beginAction(panel)
+        connect.apply(target, panel, mutableMapOf())
+        connect.endAction(panel, emptyMap())
+
+        assertNull(panel.undoManager.undo())
+        assertSame(synapse, source.fanOut[target])
     }
 }

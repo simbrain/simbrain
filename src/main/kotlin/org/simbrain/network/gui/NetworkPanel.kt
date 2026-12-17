@@ -907,7 +907,7 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
      *
      * For neuron groups or arrays, uses a weight matrix.
      */
-    fun connectSelectedModelsDefault(allowSelfConnection: Boolean = false) {
+    suspend fun connectSelectedModelsDefault(allowSelfConnection: Boolean = false) {
 
         with(selectionManager) {
 
@@ -953,22 +953,18 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
     /**
      * Connect free weights using AllToAll with 100% excitatory and no self-connections by default
      */
-    fun connectFreeWeights(allowSelfConnection: Boolean = false) {
+    suspend fun connectFreeWeights(allowSelfConnection: Boolean = false) {
         with(selectionManager) {
             val sourceNeurons = filterSelectedSourceModels<Neuron>() +
                     filterSelectedSourceModels<NeuronCollection>().flatMap { it.neuronList }
             val targetNeurons = filterSelectedModels<Neuron>() +
                     filterSelectedModels<NeuronCollection>().flatMap { it.neuronList }
-            val synapses = AllToAll().apply {
-                this.allowSelfConnection = allowSelfConnection
-                this.percentExcitatory = 100.0
-            }.connectNeurons(sourceNeurons, targetNeurons)
-            synapses.addToNetworkAsync(network)
-            undoManager.addUndoableAction(
-                description = "Connect nodes",
-                undo = { synapses.forEach { it.delete() } },
-                redo = { synapses.addToNetwork(network, usePlacementManager = false, useAutoAssignId = false) }
-            )
+            makeAndAddWithUndo("Connect nodes") {
+                AllToAll().apply {
+                    this.allowSelfConnection = allowSelfConnection
+                    this.percentExcitatory = 100.0
+                }.connectNeurons(sourceNeurons, targetNeurons)
+            }
         }
 
     }

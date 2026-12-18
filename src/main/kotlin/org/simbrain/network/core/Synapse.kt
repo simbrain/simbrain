@@ -522,7 +522,8 @@ class Synapse : Connection, AttributeContainer {
     }
 
     override fun detach() {
-        source.removeFromFanOut(this)
+        // One the network turned down was never hooked, and the synapse between its neurons is another
+        if (source.fanOut[target] === this) source.removeFromFanOut(this)
         target.removeFromFanIn(this)
     }
 

@@ -21,9 +21,13 @@ import org.simbrain.network.core.Synapse
 import org.simbrain.network.core.SynapseGroup
 import org.simbrain.network.core.WeightMatrix
 import org.simbrain.network.updaterules.ContinuousSigmoidalRule
+import org.simbrain.util.awaitUntil
 import org.simbrain.util.onEdt
 import org.simbrain.util.point
+import java.awt.event.ActionEvent
 import javax.swing.Action
+import javax.swing.JComponent
+import javax.swing.KeyStroke
 
 class ConnectSelectedTest : NetworkPanelDeleteUndoTestBase() {
 
@@ -222,5 +226,52 @@ class ConnectSelectedTest : NetworkPanelDeleteUndoTestBase() {
 
         assertNull(panel.undoManager.undo())
         assertSame(synapse, source.fanOut[target])
+    }
+
+    @Test
+    fun `connect actions follow connections made and removed while the selection stays as it is`() = runBlocking {
+        val (source, target) = List(2) { NeuronArray(2) }
+        network.addNetworkModels(source, target)
+        selectSourceAndTarget(listOf(source), listOf(target))
+        val actions = listOf(panel.networkActions.connectSelectedModels, panel.networkActions.connectWithWeightMatrix)
+        assertTrue(actions.all { stateOf(it).first })
+
+        panel.connectSelectedModelsDefault()
+        awaitUntil { actions.none { stateOf(it).first } }
+
+        panel.undoManager.undo()
+        awaitUntil { actions.all { stateOf(it).first } }
+    }
+
+    @Test
+    fun `undoing a wand prune leaves alone neurons that have been connected again since`() = runBlocking {
+        val (source, target) = network.addNeurons(2)
+        val pruned = Synapse(source, target, 0.1)
+        network.addNetworkModel(pruned)
+        val prune = PruneWeightsAction(threshold = 0.5)
+        prune.beginAction(panel)
+        prune.apply(pruned, panel, mutableMapOf())
+        prune.endAction(panel, emptyMap())
+        val newer = Synapse(source, target, 0.9)
+        network.addNetworkModel(newer)
+
+        panel.undoManager.undo()
+        assertSame(newer, source.fanOut[target])
+        assertEquals(listOf(newer), target.fanIn.toList())
+
+        panel.undoManager.redo()
+        assertSame(newer, source.fanOut[target])
+        assertEquals(listOf(newer), network.getModels<Synapse>().toList())
+    }
+
+    @Test
+    fun `the 2 key connects what is selected`() = runBlocking {
+        val (source, target) = network.addNeurons(2)
+        selectSourceAndTarget(listOf(source), listOf(target))
+        val bound = panel.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).get(KeyStroke.getKeyStroke("2"))
+
+        onEdt { panel.actionMap.get(bound).actionPerformed(ActionEvent(panel, ActionEvent.ACTION_PERFORMED, "2")) }
+
+        awaitUntil { source.fanOut[target] != null }
     }
 }

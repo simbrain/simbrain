@@ -906,16 +906,24 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
     /**
      * Connect the source models to the selected ones with the first of [defaultConnections] that can join them: a
      * weight matrix between neuron groups and arrays, or else synapses.
+     *
+     * This and the other connecting functions here read the selection once, as they are called, so that a change to
+     * it while they wait for the undo history does not change what gets connected.
      */
     suspend fun connectSelectedModelsDefault(allowSelfConnection: Boolean = false) {
         val sources = selectionManager.sourceModels
         val targets = selectionManager.selectedModels
         when (defaultConnections.firstOrNull { it.joins(sources, targets) }) {
-            weightMatrixConnection -> connectLayers()
-            synapseConnection -> connectNeurons(AllToAll().apply {
-                this.allowSelfConnection = allowSelfConnection
-                this.percentExcitatory = 100.0
-            })
+            weightMatrixConnection -> connectLayers(sources, targets)
+            synapseConnection -> {
+                val strategy = AllToAll().apply {
+                    this.allowSelfConnection = allowSelfConnection
+                    this.percentExcitatory = 100.0
+                }
+                makeAndAddWithUndo("Connect nodes") {
+                    strategy.connectNeurons(synapseConnection.endsIn(sources), synapseConnection.endsIn(targets))
+                }
+            }
         }
     }
 
@@ -924,37 +932,33 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
      * the connection strategy in the preferences.
      */
     suspend fun connectSelectedModelsCustom() {
-        connectNeuronCollections()
+        val sources = selectionManager.sourceModels
+        val targets = selectionManager.selectedModels
         val strategy = NetworkPreferences.connectionStrategy
+        connectNeuronCollections(sources, targets)
         makeAndAddWithUndo("Connect nodes") {
-            strategy.connectNeurons(
-                selectionManager.filterSelectedSourceModels<Neuron>(),
-                selectionManager.filterSelectedModels<Neuron>()
-            )
+            strategy.connectNeurons(sources.filterIsInstance<Neuron>(), targets.filterIsInstance<Neuron>())
         }
     }
 
-    /** Connect source neurons to selected neurons, with a neuron group standing for each of its neurons. */
-    private suspend fun connectNeurons(strategy: ConnectionStrategy) {
-        val sources = synapseConnection.endsIn(selectionManager.sourceModels)
-        val targets = synapseConnection.endsIn(selectionManager.selectedModels)
-        makeAndAddWithUndo("Connect nodes") { strategy.connectNeurons(sources, targets) }
-    }
-
-    /** Connect each source [Layer] to each selected one with a weight matrix, where there is none yet. */
-    suspend fun connectLayers() {
+    /** Connect each [Layer] in [sources] to each in [targets] with a weight matrix, where there is none yet. */
+    suspend fun connectLayers(
+        sources: List<NetworkModel> = selectionManager.sourceModels,
+        targets: List<NetworkModel> = selectionManager.selectedModels
+    ) {
         // TODO: Ability to set defaults for weight matrix that is added
         makeAndAddWithUndo("Connect layers") {
-            weightMatrixConnection.openPairs(selectionManager.sourceModels, selectionManager.selectedModels)
-                .map { (source, target) -> WeightMatrix(source, target) }
+            weightMatrixConnection.openPairs(sources, targets).map { (source, target) -> WeightMatrix(source, target) }
         }
     }
 
-    /** Connect each source neuron group to each selected one with a synapse group, where there is none yet. */
-    suspend fun connectNeuronCollections() {
+    /** Connect each neuron group in [sources] to each in [targets] with a synapse group, where there is none yet. */
+    suspend fun connectNeuronCollections(
+        sources: List<NetworkModel> = selectionManager.sourceModels,
+        targets: List<NetworkModel> = selectionManager.selectedModels
+    ) {
         makeAndAddWithUndo("Connect neuron groups") {
-            synapseGroupConnection.openPairs(selectionManager.sourceModels, selectionManager.selectedModels)
-                .map { (source, target) -> SynapseGroup(source, target) }
+            synapseGroupConnection.openPairs(sources, targets).map { (source, target) -> SynapseGroup(source, target) }
         }
     }
 

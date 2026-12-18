@@ -1538,12 +1538,16 @@ private suspend fun CommandShell.connect(arguments: Arguments): String {
             return "Added nothing: ${arguments.words[0]} and ${arguments.words[1]} are $it."
         }
         val group = SynapseGroup(sourceCollection, targetCollection, strategy)
-        group.synapses.forEachIndexed { index, synapse -> configureSynapse(synapse, synapseOptions, index, group.synapses.size) }
+        unhookingOnFailure(listOf(group)) {
+            group.synapses.forEachIndexed { index, synapse -> configureSynapse(synapse, synapseOptions, index, group.synapses.size) }
+        }
         addModels(network, listOf(group), "Connect neuron collections")
         return "Added ${group.id} with ${group.synapses.size} synapse(s)."
     }
     val synapses = strategy.connectNeurons(synapseConnection.endsIn(sources.models()), synapseConnection.endsIn(destinations.models()))
-    synapses.forEachIndexed { index, synapse -> configureSynapse(synapse, synapseOptions, index, synapses.size) }
+    unhookingOnFailure(synapses) {
+        synapses.forEachIndexed { index, synapse -> configureSynapse(synapse, synapseOptions, index, synapses.size) }
+    }
     val added = addModels(network, synapses, "Connect neurons")
     return "Added ${added.size} synapse(s)."
 }
@@ -1552,9 +1556,24 @@ private suspend fun CommandShell.connect(arguments: Arguments): String {
 private suspend fun CommandShell.connectLayers(network: Network, sources: List<NetworkModel>, targets: List<NetworkModel>, arguments: Arguments): String {
     if (arguments.words.size > 2) fail("Arrays are joined by a weight matrix, so no strategy is used: ${arguments.words[2]}")
     val matrices = weightMatrixConnection.openPairs(sources, targets).map { (source, target) -> WeightMatrix(source, target) }
-    matrices.forEach { matrix -> arguments.options.forEach { (key, value) -> assign(matrix, key, value) } }
+    unhookingOnFailure(matrices) {
+        matrices.forEach { matrix -> arguments.options.forEach { (key, value) -> assign(matrix, key, value) } }
+    }
     addModels(network, matrices, "Connect neuron arrays")
     return if (matrices.size == 1) "Added ${matrices.single().id}." else "Added ${matrices.size} weight matrices."
+}
+
+/**
+ * Run [configure] on [connections] that are not in the network yet. Making a connection hooks it to what it joins, so
+ * if configuring fails they are deleted, which leaves the same things free to be connected by another try.
+ */
+private suspend fun unhookingOnFailure(connections: List<NetworkModel>, configure: () -> Unit) {
+    try {
+        configure()
+    } catch (e: Exception) {
+        connections.asReversed().forEach { it.delete() }
+        throw e
+    }
 }
 
 private fun configureSynapse(synapse: Synapse, options: List<Map.Entry<String, String>>, index: Int, count: Int) {

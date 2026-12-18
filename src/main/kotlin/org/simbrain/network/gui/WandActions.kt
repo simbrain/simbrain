@@ -4,6 +4,7 @@
  */
 package org.simbrain.network.gui
 
+import kotlinx.coroutines.awaitAll
 import org.simbrain.network.connections.AllToAll
 import org.simbrain.network.connections.ConnectionStrategy
 import org.simbrain.network.connections.getNeuronsInRadius
@@ -734,13 +735,20 @@ class PruneWeightsAction(
         if (prunedSynapses.isNotEmpty()) {
             val synapses = prunedSynapses.toList()
             val network = networkPanel.network
+            // The network turns down a synapse whose neurons have been connected again since. It stays out
+            var restored = emptyList<Synapse>()
             networkPanel.undoManager.addUndoableAction(
                 description = "Wand: pruned ${synapses.size} synapses",
                 undo = {
-                    synapses.addToNetwork(network, usePlacementManager = false, useAutoAssignId = false)
-                    synapses.forEach { it.afterRestore() }
+                    val accepted = synapses.mapNotNull { synapse ->
+                        network.addNetworkModelAsync(synapse, usePlacementManager = false, useAutoAssignedId = false)
+                            ?.let { synapse to it }
+                    }
+                    accepted.map { it.second }.awaitAll()
+                    restored = accepted.map { it.first }
+                    restored.forEach { it.afterRestore() }
                 },
-                redo = { synapses.forEach { it.delete() } }
+                redo = { restored.forEach { it.delete() } }
             )
             prunedSynapses.clear()
         }

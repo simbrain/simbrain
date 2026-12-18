@@ -1,7 +1,6 @@
 /** Network keyboard bindings; selection editing shares the menu action and its captured model targets. */
 package org.simbrain.network.gui
 
-import kotlinx.coroutines.launch
 import org.simbrain.network.core.LocatableModel
 import org.simbrain.network.core.NeuronArray
 import org.simbrain.network.core.WeightMatrix
@@ -83,8 +82,8 @@ fun NetworkPanel.addKeyBindings() {
 
     bind("1") { selectionManager.convertSelectedNodesToSourceNodes() }
     bind(Shift + '2') { connectSelectedModelsDefault(allowSelfConnection = true) }
-    bind("2") { launch { connectSelectedModelsDefault() } }
-    bind("3") { launch { connectSelectedModelsCustom() } }
+    bind(KeyCombination('2')) { connectSelectedModelsDefault() }
+    bind(KeyCombination('3')) { connectSelectedModelsCustom() }
     bindTo("4", networkActions.connectWithGapJunction)
     bindTo("6", networkActions.selectIncomingWeightsAction)
     bindTo("7", networkActions.selectOutgoingWeightsAction)

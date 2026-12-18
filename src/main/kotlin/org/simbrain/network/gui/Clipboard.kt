@@ -42,7 +42,8 @@ object Clipboard {
 
     /** The model types [paste]'s `createCopies` knows how to copy. */
     fun canCopy(model: NetworkModel): Boolean = when (model) {
-        is Neuron, is Synapse, is GapJunction, is NetworkTextObject, is NeuronCollection, is SupervisedModel,
+        is Neuron, is Synapse, is GapJunction, is NetworkCoupling, is NetworkTextObject, is NeuronCollection,
+        is SupervisedModel,
         is NeuronArray, is ActivationSequence, is WeightMatrix, is SynapseGroup, is Subnetwork,
         is LanguageModel, is TinyLanguageModel -> true
         else -> false
@@ -158,6 +159,9 @@ object Clipboard {
                                 add(GapJunction(endpoint1, endpoint2, item))
                             }
                         }
+                        is NetworkCoupling -> {
+                            // Copied below, once everything it could join has been
+                        }
                         is InfoText -> {
                             // customInfo is recreated by its owning model's copy(); never copy it as free text
                         }
@@ -230,6 +234,17 @@ object Clipboard {
                                 "Clipboard.add should not have admitted it"
                         )
                     }
+                }
+                // A coupling is copied when both of its ends were, onto their copies
+                fun copyOf(end: NetworkModel): NetworkModel? = when (end) {
+                    is Neuron -> neuronMappings[end]
+                    is Layer -> layerMappings[end]
+                    else -> null
+                }
+                for (item in sourceModels.filterIsInstance<NetworkCoupling>()) {
+                    val source = copyOf(item.source) ?: continue
+                    val target = copyOf(item.target) ?: continue
+                    add(NetworkCoupling(source, target, item))
                 }
 
             }

@@ -267,6 +267,7 @@ class NetworkCouplingTest {
         coupling.setRoute(coupling.producer, coupling.consumer, listOf(SumOperation(), ScaleOperation(0.5)))
         val toArray = NetworkCoupling(target, array)
         val matrixConsumer = AttributeLookup.consumers(array).single { it.type.typeName != toArray.consumerType && it.method.name == toArray.consumerMethod }
+        toArray.isEnabled = false
         net.addNetworkModels(target, array, coupling, toArray)
 
         val restored = getNetworkXStream().fromXML(getNetworkXStream().toXML(net)) as Network
@@ -279,11 +280,57 @@ class NetworkCouplingTest {
         assertEquals(listOf("Sum", "Scale ×0.5"), kept.transforms.map { it.displayLabel })
         assertEquals(coupling.description, kept.description)
         assertEquals(toArray.consumerType, restoredCouplings.single { it !== kept }.consumer.type.typeName)
+        assertTrue(kept.isEnabled)
+        assertFalse(restoredCouplings.single { it !== kept }.isEnabled)
         assertTrue(matrixConsumer.type.typeName != toArray.consumerType)
         restored.update()
         assertEquals(0.3, restoredTarget.activation, 1e-12)
 
         assertTrue(kept in restored.deleteModels(listOf(restoredTarget)))
+    }
+
+    @Test
+    fun `a route is checked for handing its target the wrong number of values`() {
+        val net = Network()
+        val source = NeuronArray(8)
+        val same = NeuronArray(8)
+        val smaller = NeuronArray(5)
+        val neuron = Neuron()
+        net.add(source, same, smaller, neuron)
+
+        assertNull(NetworkCoupling(source, same).sizeProblem)
+        assertEquals("Sends 8 values, but ${smaller.id} takes 5", NetworkCoupling(source, smaller).sizeProblem)
+        assertNull(NetworkCoupling(source, neuron).sizeProblem)
+        assertNull(NetworkCoupling(neuron, smaller).sizeProblem)
+    }
+
+    @Test
+    fun `turning a coupling off and on is announced once each`() {
+        val coupling = NetworkCoupling(Neuron(), Neuron())
+        var announced = 0
+        coupling.events.enabledChanged.on(kotlinx.coroutines.Dispatchers.Unconfined) { announced++ }
+
+        coupling.isEnabled = false
+        coupling.isEnabled = false
+        coupling.isEnabled = true
+
+        assertEquals(2, announced)
+    }
+
+    @Test
+    fun `pairs open to coupling leave out connections, pairs already coupled and what can't be joined`() {
+        val net = Network()
+        val (a, b, c) = List(3) { Neuron() }
+        val synapse = Synapse(b, c)
+        val text = NetworkTextObject("note")
+        net.add(a, b, c, synapse, text, NetworkCoupling(a, b))
+
+        assertEquals(listOf(a to c), net.openCouplingPairs(listOf(a), listOf(a, b, c, synapse, text)))
+        assertEquals(listOf(a to synapse), net.openCouplingPairs(listOf(a), listOf(synapse)))
+        assertEquals(listOf(b to a), net.openCouplingPairs(listOf(b), listOf(a)))
+        assertEquals("already connected by a coupling", net.couplingProblem(listOf(a), listOf(b)))
+        assertEquals("select source and target objects", net.couplingProblem(listOf(a), listOf(text)))
+        assertNull(net.couplingProblem(listOf(a), listOf(b, c)))
     }
 
     @Test

@@ -7,6 +7,7 @@ import org.simbrain.network.NetworkComponent
 import org.simbrain.network.core.ConvLayerTemplate
 import org.simbrain.network.core.ConvolutionConnector
 import org.simbrain.network.core.FlattenConnector
+import org.simbrain.network.core.NetworkCoupling
 import org.simbrain.network.core.NetworkModel
 import org.simbrain.network.core.NeuronArray
 import org.simbrain.network.core.PoolingConnector
@@ -1051,6 +1052,59 @@ class CommandShellTest {
         assertEquals("Added 1 synapse(s).", shell.run("connect net1/Neuron_2 net1/Neuron_1 strength=0.5"))
         val synapse = shell.neuron("Neuron_1").fanInUnsafe.single()
         assertEquals(0.5, synapse.strength)
+    }
+
+    @Test
+    fun `connect with coupling sends a collection's mean to a neuron, once`() {
+        val shell = shellWithNetwork()
+        shell.run("add collection numNeurons=3 in=net1 label=left")
+        val added = shell.run("connect net1/left net1/Neuron_1 coupling label=drive")
+        val coupling = shell.network().getModels<NetworkCoupling>().single()
+        assertEquals("Added ${coupling.id}: ${coupling.description}.", added)
+        assertEquals(listOf("Mean"), coupling.transforms.map { it.displayLabel })
+        assertEquals("drive", coupling.label)
+
+        assertEquals(
+            "Added nothing: net1/left and net1/Neuron_1 are already connected by a coupling.",
+            shell.run("connect net1/left net1/Neuron_1 coupling")
+        )
+        assertEquals(1, shell.network().getModels<NetworkCoupling>().size)
+    }
+
+    @Test
+    fun `connect with coupling takes what to send and what receives it`() {
+        val shell = shellWithNetwork()
+        val synapse = shell.network().getModels<Synapse>().single()
+        shell.run("connect net1/Neuron_1:activation net1/${synapse.id}:strength coupling")
+
+        val coupling = shell.network().getModels<NetworkCoupling>().single()
+        assertEquals("getActivation", coupling.producer.method.name)
+        assertEquals("setStrength", coupling.consumer.method.name)
+        shell.run("set net1/Neuron_1 activation=0.4 clamped=true")
+        runBlocking { shell.network().update() }
+        assertEquals(0.4, synapse.strength, 1e-12)
+    }
+
+    @Test
+    fun `connect with coupling that names something the source does not send adds nothing and can be tried again`() {
+        val shell = shellWithNetwork()
+        val refused = shell.run("connect net1/Neuron_1:weather net1/Neuron_2 coupling")
+        assertTrue(refused.startsWith("Neuron_1 has no attribute weather."), refused)
+        assertTrue(shell.network().getModels<NetworkCoupling>().isEmpty())
+
+        assertTrue(shell.run("connect net1/Neuron_1 net1/Neuron_2 coupling").startsWith("Added NetworkCoupling_"))
+        assertEquals(1, shell.network().getModels<NetworkCoupling>().size)
+    }
+
+    @Test
+    fun `connect with coupling says why two objects can't be coupled`() {
+        val shell = shellWithNetwork()
+        assertEquals(
+            "Can't couple net1/Neuron_1 to net1/Neuron_1: a coupling joins two different objects.",
+            shell.run("connect net1/Neuron_1 net1/Neuron_1 coupling")
+        )
+        assertEquals("connect net1/Neuron_1 net1/Neuron_2 coupling ", shell.complete("connect net1/Neuron_1 net1/Neuron_2 coup").line)
+        assertEquals("connect net1/Neuron_1:activation ", shell.complete("connect net1/Neuron_1:activ").line)
     }
 
     @Test

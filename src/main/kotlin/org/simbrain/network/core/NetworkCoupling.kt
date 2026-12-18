@@ -16,6 +16,7 @@
 package org.simbrain.network.core
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.pmw.tinylog.Logger
 import org.simbrain.network.events.NetworkCouplingEvents
 import org.simbrain.workspace.AttributeContainer
@@ -39,6 +40,13 @@ class NetworkCoupling @XStreamConstructor constructor(
 ) : Connection() {
 
     override val endpoints: List<NetworkModel> get() = listOf(source, target)
+
+    override var isEnabled: Boolean = true
+        set(value) {
+            val changed = field != value
+            field = value
+            if (changed) events.enabledChanged.fire()
+        }
 
     @Transient
     override val events: NetworkCouplingEvents = NetworkCouplingEvents()
@@ -147,9 +155,18 @@ class NetworkCoupling @XStreamConstructor constructor(
         events.routeChanged.fire()
     }
 
+    fun setRoute(route: Route) = setRoute(route.producer, route.consumer, route.transforms)
+
     /** What is sent and where, as in "Neuron_1:Activation → Mean → Neuron_2:Add activation". */
     val description: String
         get() = runCatching { carrier().description }.getOrElse { "${source.displayName} → ${target.displayName}" }
+
+    /**
+     * Why the target may not get what it expects although the types follow, or null if nothing looks wrong. See
+     * [sizeProblem].
+     */
+    val sizeProblem: String?
+        get() = runCatching { sizeProblem(producer, consumer, transforms) }.getOrNull()
 
     private fun carrier(): Coupling = coupling ?: Coupling.create(producer, consumer, transforms).also { coupling = it }
 
@@ -232,11 +249,18 @@ class NetworkCoupling @XStreamConstructor constructor(
          */
         fun defaultRoute(source: NetworkModel, target: NetworkModel): Route? {
             if (source !is AttributeContainer || target !is AttributeContainer) return null
-            val consumers = AttributeLookup.consumers(target)
-            return AttributeLookup.producers(source)
+            return route(AttributeLookup.producers(source), AttributeLookup.consumers(target))
+        }
+
+        /**
+         * The preferred way to send from one of [producers] to one of [consumers], chosen as [defaultRoute] chooses
+         * among all of them, or null if none of the producers can be received by any of the consumers.
+         */
+        fun route(producers: List<Producer>, consumers: List<Consumer>): Route? =
+            producers
                 .flatMap { producer ->
                     consumers.mapNotNull { consumer ->
-                        bridge(producer.type, consumer.type, target)?.let { Route(producer, consumer, it) }
+                        bridge(producer.type, consumer.type, consumer.baseObject)?.let { Route(producer, consumer, it) }
                     }
                 }
                 // Text is a last resort, and of two routes equally preferred the direct one wins
@@ -244,7 +268,6 @@ class NetworkCoupling @XStreamConstructor constructor(
                     { it.producer.priority + it.consumer.priority + if (it.producer.type == String::class.java) 1 else 0 },
                     { it.transforms.size }
                 ))
-        }
 
         /** Why nothing can be sent from [source] to [target], or null if something can. */
         fun routeProblem(source: NetworkModel, target: NetworkModel): String? = when {
@@ -257,10 +280,33 @@ class NetworkCoupling @XStreamConstructor constructor(
         }
 
         /**
+         * Whether a route would now hand its consumer a different number of values than the consumer's object works
+         * with, and if so, in words. Some objects take what fits of an array of the wrong size and others refuse it.
+         * Null if the sizes agree or can't be told, as when the route carries a single value.
+         */
+        @Suppress("UNCHECKED_CAST")
+        fun sizeProblem(producer: Producer, consumer: Consumer, transforms: List<CouplingOperation<*, *>>): String? {
+            val expected = AttributeLookup.arraySize(consumer.baseObject) ?: return null
+            // Copies, since a transform can keep state from one value to the next
+            val sent = runBlocking {
+                transforms.map { it.copy() }.fold(producer.tryGetValueNow()) { value, transform ->
+                    value?.let { (transform as CouplingOperation<Any, Any>).apply(it) }
+                }
+            }
+            val size = when (sent) {
+                is DoubleArray -> sent.size
+                is Matrix -> sent.size().toInt()
+                else -> return null
+            }
+            return if (size == expected) null else
+                "Sends $size value${if (size == 1) "" else "s"}, but ${consumer.containerDisplayName} takes $expected"
+        }
+
+        /**
          * The transforms that turn a value of type [from] into one of type [to]: none if they match, one if a single
          * transform does it, and null if there is no such transform.
          */
-        private fun bridge(from: Type, to: Type, target: AttributeContainer): List<CouplingOperation<*, *>>? {
+        fun bridge(from: Type, to: Type, target: AttributeContainer): List<CouplingOperation<*, *>>? {
             fun Type.isA(type: Class<*>) = attributeTypesMatch(this, type)
             return when {
                 attributeTypesMatch(from, to) -> emptyList()

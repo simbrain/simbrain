@@ -67,6 +67,15 @@ object NetworkPreferences: PreferenceHolder() {
     val gapJunctionColor: Color get() = gapJunctionColorTheme.resolved
 
     @UserParameter(
+        label = "Coupling color",
+        description = "Color of the arrows of couplings between objects in a network",
+        tab = "Colors",
+        order = 46
+    )
+    var couplingColorTheme by ThemeColorPreference(NetworkTheme.pair { it.coupling })
+    val couplingColor: Color get() = couplingColorTheme.resolved
+
+    @UserParameter(
         label = "Spiking color",
         description = "Color used to highlight neurons and connections when spiking",
         tab = "Colors",

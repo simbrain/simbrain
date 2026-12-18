@@ -10,6 +10,7 @@
 package org.simbrain.network.core
 
 import org.simbrain.network.updaterules.interfaces.MembranePotentialProvider
+import org.simbrain.workspace.AttributeContainer
 
 /**
  * @param E what this kind of connection has at each end
@@ -43,6 +44,12 @@ class ConnectionKind<E : NetworkModel>(
     /** Every source and target that can be connected this way and are not yet. */
     fun openPairs(sources: Collection<NetworkModel>, targets: Collection<NetworkModel>): List<Pair<E, E>> =
         pairs(sources, targets).filter { (s, t) -> unsuitable(s, t) == null && !isJoined(s, t) }.toList()
+
+    /** Whether [sources] and [targets] have ends this kind could join and every such pair already is joined. */
+    fun allJoined(sources: Collection<NetworkModel>, targets: Collection<NetworkModel>): Boolean {
+        val suitable = pairs(sources, targets).filter { (s, t) -> unsuitable(s, t) == null }
+        return suitable.any() && suitable.all { (s, t) -> isJoined(s, t) }
+    }
 
     /** Why nothing in [sources] can be connected to anything in [targets] this way, or null if something can. */
     fun problem(sources: Collection<NetworkModel>, targets: Collection<NetworkModel>): String? {
@@ -94,6 +101,39 @@ val gapJunctionConnection = ConnectionKind(
     },
     isJoined = { a, b -> a.gapJunctions.any { it.connects(a, b) } }
 )
+
+/**
+ * Couplings from any object to any other that can receive something the first sends, as the network now is: a pair
+ * that a coupling already joins in that direction is not joined again. Ask for this again once the network changes.
+ */
+fun couplingConnection(network: Network): ConnectionKind<NetworkModel> {
+    val coupled = network.getModels<NetworkCoupling>().mapTo(HashSet()) { it.source to it.target }
+    return ConnectionKind(
+        "a coupling", "objects",
+        endsFor = { listOfNotNull(it.takeIf { it is AttributeContainer }) },
+        unsuitable = { source, target -> NetworkCoupling.routeProblem(source, target) },
+        isJoined = { source, target -> (source to target) in coupled }
+    )
+}
+
+/**
+ * What of [models] a coupling is made from or to: everything but the connections among them, or the connections if
+ * there is nothing else. Selecting neurons with a lasso also selects the synapses between them, and it is then the
+ * neurons that are meant.
+ */
+fun couplingEnds(models: Collection<NetworkModel>): List<NetworkModel> =
+    models.filter { it !is Connection && it !is Connector && it !is SynapseGroup }.ifEmpty { models.toList() }
+
+/** The pairs a coupling can be made between, from one of [sources] to one of [targets], and has not been. */
+fun Network.openCouplingPairs(
+    sources: Collection<NetworkModel>,
+    targets: Collection<NetworkModel>
+): List<Pair<NetworkModel, NetworkModel>> =
+    couplingConnection(this).openPairs(couplingEnds(sources), couplingEnds(targets))
+
+/** Why no coupling can be made from anything in [sources] to anything in [targets], or null if one can. */
+fun Network.couplingProblem(sources: Collection<NetworkModel>, targets: Collection<NetworkModel>): String? =
+    couplingConnection(this).problem(couplingEnds(sources), couplingEnds(targets))
 
 /**
  * The kinds that connect without being asked for by name, in the order they are tried: layers are joined as wholes

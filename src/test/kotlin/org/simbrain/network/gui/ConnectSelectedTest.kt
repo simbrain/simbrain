@@ -274,4 +274,45 @@ class ConnectSelectedTest : NetworkPanelDeleteUndoTestBase() {
 
         awaitUntil { source.fanOut[target] != null }
     }
+
+    @Test
+    fun `the gap junction action joins two selected voltage neurons, with undo and redo`() = runBlocking {
+        val cells = network.addNeurons(3)
+        cells.forEach { it.updateRule = ContinuousSigmoidalRule() }
+        val (a, b, c) = cells
+        network.addNetworkModel(GapJunction(a, b))
+        selectOnly(listOf(b, c))
+        val action = panel.networkActions.connectWithGapJunction
+        assertTrue(stateOf(action).first, stateOf(action).second)
+
+        onEdt { action.actionPerformed(ActionEvent(panel, ActionEvent.ACTION_PERFORMED, "4")) }
+        awaitUntil { network.getModels<GapJunction>().size == 2 }
+        val junction = network.getModels<GapJunction>().single { it.connects(b, c) }
+        assertTrue(junction in b.gapJunctions && junction in c.gapJunctions)
+        awaitUntil { panel.modelNodeMap.peek(junction) != null }
+
+        panel.undoManager.undo()
+        assertTrue(junction !in b.gapJunctions && junction !in c.gapJunctions)
+        panel.undoManager.redo()
+        assertTrue(junction in b.gapJunctions && junction in c.gapJunctions)
+        assertEquals(2, network.getModels<GapJunction>().size)
+    }
+
+    @Test
+    fun `the gap junction action also joins a source neuron and a selected one`() = runBlocking {
+        val cells = network.addNeurons(3)
+        cells.forEach { it.updateRule = ContinuousSigmoidalRule() }
+        val (a, b, c) = cells
+        val action = panel.networkActions.connectWithGapJunction
+        selectSourceAndTarget(listOf(a), listOf(b))
+        assertTrue(stateOf(action).first, stateOf(action).second)
+
+        onEdt { action.actionPerformed(ActionEvent(panel, ActionEvent.ACTION_PERFORMED, "4")) }
+        awaitUntil { a.gapJunctions.any { it.connects(a, b) } }
+
+        selectSourceAndTarget(listOf(a), listOf(a))
+        assertTrue("two different neurons" in stateOf(action).second, stateOf(action).second)
+        selectSourceAndTarget(listOf(a, b), listOf(c))
+        assertTrue("select two neurons, or a source neuron and one other" in stateOf(action).second, stateOf(action).second)
+    }
 }

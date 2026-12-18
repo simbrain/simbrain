@@ -770,17 +770,33 @@ class NetworkActions(val networkPanel: NetworkPanel) {
         connect = { networkPanel.connectSelectedModelsDefault() }
     )
 
+    /**
+     * The two neurons a gap junction would join: the two that are selected or, as other connections are made, the
+     * source neuron and the selected one. Null if neither is what is selected.
+     */
+    private fun gapJunctionEnds(): Pair<Neuron, Neuron>? {
+        val selected = networkPanel.selectionManager.filterSelectedModels<Neuron>()
+        val sources = networkPanel.selectionManager.filterSelectedSourceModels<Neuron>()
+        return when {
+            selected.size == 2 -> selected[0] to selected[1]
+            selected.size == 1 && sources.size == 1 -> sources[0] to selected[0]
+            else -> null
+        }
+    }
+
     val connectWithGapJunction = createConnectAction(
         name = "Connect selected neurons with gap junction",
-        description = "Create a bidirectional electrical coupling between two selected neurons (4)",
+        description = "Create a bidirectional electrical coupling between two selected neurons, or a source neuron " +
+            "and a selected one (4)",
         problem = {
-            val neurons = networkPanel.selectionManager.filterSelectedModels<Neuron>()
-            if (neurons.size != 2) "select exactly two neurons"
-            else gapJunctionConnection.problem(neurons.take(1), neurons.drop(1))
+            val ends = gapJunctionEnds()
+            if (ends == null) "select two neurons, or a source neuron and one other"
+            else gapJunctionConnection.problem(listOf(ends.first), listOf(ends.second))
         },
         connect = {
-            val (neuron1, neuron2) = networkPanel.selectionManager.filterSelectedModels<Neuron>()
-            networkPanel.makeAndAddWithUndo("Add gap junction") { listOf(GapJunction(neuron1, neuron2)) }
+            gapJunctionEnds()?.let { (neuron1, neuron2) ->
+                networkPanel.makeAndAddWithUndo("Add gap junction") { listOf(GapJunction(neuron1, neuron2)) }
+            }
         }
     )
 

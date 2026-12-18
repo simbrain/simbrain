@@ -58,6 +58,12 @@ class NetworkUpdatePlan(ordered: List<NetworkModel>) {
     val otherModels: List<NetworkModel> = ordered.filter { it !is Neuron && it !is Synapse }
 
     /**
+     * The couplings between models of the network. All of them are read, and then all deliver, before anything else
+     * is updated.
+     */
+    val couplings: List<NetworkCoupling> = ordered.filterIsInstance<NetworkCoupling>()
+
+    /**
      * Free synapses with a non-static learning rule, in chunks.
      */
     val learningSynapseChunks: List<List<Synapse>> =

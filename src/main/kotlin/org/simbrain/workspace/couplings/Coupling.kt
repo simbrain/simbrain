@@ -30,17 +30,34 @@ class Coupling private constructor(
      * (cf http://www.javapractices.com/topic/TopicAction.do?Id=15)).
      */
     suspend fun update() {
-        var value = producer.getValue() ?: run {
-            if (transforms.isEmpty() && consumer.acceptsNull) {
-                consumer.setValue(null)
-            }
-            return
-        }
-        for (transform in transforms) {
-            value = transform.applyErased(value) ?: return
-        }
-        consumer.setValue(value)
+        read()?.let { deliver(it) }
     }
+
+    /**
+     * The first half of [update]: read the producer and run the value through the transforms, leaving the consumer
+     * alone. Null means there is nothing to deliver this tick. Reading several couplings before delivering any of
+     * them lets each see the state the others have not yet changed.
+     */
+    suspend fun read(): Delivery? {
+        var value = producer.getValue()
+            ?: return if (transforms.isEmpty() && consumer.acceptsNull) Delivery(null) else null
+        for (transform in transforms) {
+            value = transform.applyErased(value) ?: return null
+        }
+        return Delivery(value)
+    }
+
+    /**
+     * The second half of [update]: hand the consumer what [read] returned.
+     */
+    suspend fun deliver(delivery: Delivery) {
+        consumer.setValue(delivery.value)
+    }
+
+    /**
+     * What a coupling is to hand its consumer, which can be null where the consumer takes null.
+     */
+    class Delivery(val value: Any?)
 
     /**
      * The type of value entering the coupling; what leaves it is [consumer]'s type, which a transform

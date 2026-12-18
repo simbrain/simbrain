@@ -2,12 +2,14 @@
  * The first coupling demo: one input neuron coupled to six outputs, one transform each. Scale, Offset, and Coerce in
  * change the value; Threshold, Deadband, and On change decide whether to deliver it at all. Clamped targets hold their
  * last value when a filter blocks; the On change target is not clamped, so it shows a value only when one arrives.
+ * The couplings are network couplings, so the network draws and saves them.
  */
 package org.simbrain.custom_sims.simulations.feature_demos.couplings
 
 import org.simbrain.custom_sims.*
 import org.simbrain.network.NetworkComponent
 import org.simbrain.network.core.Neuron
+import org.simbrain.network.core.addCoupling
 import org.simbrain.network.updaterules.LinearRule
 import org.simbrain.util.place
 import org.simbrain.util.point
@@ -37,10 +39,10 @@ val scalarTransforms = newSim("coupling_scalar_transforms") {
     with(couplingManager) {
         val value = input.getProducer(input::activation)
         listOf(ScaleOperation(2.0), OffsetOperation(0.5), CoerceInOperation(0.0, 1.0)).zip(scaled)
-            .forEach { (transform, output) -> value via transform couple output.getConsumer(output::activation) }
+            .forEach { (transform, output) -> network.addCoupling(value, output.getConsumer(output::activation), transform) }
         listOf(ThresholdOperation(0.5), DeadbandOperation(0.2)).zip(filtered)
-            .forEach { (transform, output) -> value via transform couple output.getConsumer(output::activation) }
-        value via OnChangeOperation() couple changed.getConsumer(changed::addInputValue)
+            .forEach { (transform, output) -> network.addCoupling(value, output.getConsumer(output::activation), transform) }
+        network.addCoupling(value, changed.getConsumer(changed::addInputValue), OnChangeOperation())
     }
 
     workspace.iterateSuspend(1)
@@ -54,8 +56,9 @@ val scalarTransforms = newSim("coupling_scalar_transforms") {
         the workspace to another. It can also change the value on the way, using
         [transforms](https://docs.simbrain.net/docs/workspace/transforms.html).
 
-        Here `Input` is coupled to six neurons. Each dashed arrow is one coupling, labeled with its transform. The
+        Here `Input` is coupled to six neurons. Each arrow is one coupling, labeled with its transform. The
         top three change the value. The bottom three are filters: they decide whether to deliver the value at all.
+        Couplings between objects of one network, like these, are drawn in the network.
 
         Unlike most simulations, moving the `Input` slider here runs one update, so you do not need to press play
         to see its effect.
@@ -100,15 +103,15 @@ val scalarTransforms = newSim("coupling_scalar_transforms") {
               drops back to 0. While the input stays the same, `On change` delivers nothing.
 
         ## Explore further
-        - Open `View > Open coupling manager...`, double-click a coupling, and change its transform or add a
-          second one. The arrow's label updates to match.
+        - Double-click a coupling's label, press `Edit transforms...`, and change its transform or add a
+          second one. The label updates to match.
         """.trimIndent(),
         width = 320
     )
 }.registerReopenFunction { workspace -> setUpScalarTransforms(workspace) }
 
 private const val INPUT = "Input"
-private const val OUTPUT_X = 320
+private const val OUTPUT_X = 440
 
 private suspend fun SimulationScope.setUpScalarTransforms(workspace: Workspace) {
     val networkComponent = workspace.componentList.filterIsInstance<NetworkComponent>().first()
@@ -125,6 +128,5 @@ private suspend fun SimulationScope.setUpScalarTransforms(workspace: Workspace) 
         }.awaitLayout().also { controlPanel ->
             place(networkComponent, controlPanel.rightEdgeWithGap(), SIM_WINDOW_GAP, 520, 640)
         }
-        addCouplingArrows(workspace, networkComponent, getNetworkPanel(networkComponent))
     }
 }

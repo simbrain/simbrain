@@ -22,7 +22,7 @@ abstract class Connection : NetworkModel(), EditableObject {
         description = "If disabled, nothing passes through this connection.",
         order = 6
     )
-    var isEnabled: Boolean = true
+    open var isEnabled: Boolean = true
 
     /**
      * Hook this to its [endpoints], so that they know of it.

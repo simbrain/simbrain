@@ -32,6 +32,7 @@ import org.simbrain.util.propertyeditor.CopyableObject
 import org.simbrain.util.propertyeditor.EditableObject
 import org.simbrain.util.swingDispatcher
 import org.simbrain.workspace.*
+import org.simbrain.workspace.couplings.AttributeLookup
 import org.simbrain.workspace.couplings.Coupling
 
 private const val MAX_SHOWN = 50
@@ -439,14 +440,22 @@ val workspaceCommands: CommandRegistry = commands {
             Example("Make two collections and join them with a synapse group", "add collection numNeurons=3 in=net1 label=left", "add collection numNeurons=3 in=net1 label=right", "connect net1/left net1/right"),
             Example("Add two neuron arrays and join them with a weight matrix", "add array numNodes=10 in=net1", "add array numNodes=5 in=net1",
                 "connect net1/NeuronArray_1 net1/NeuronArray_2"),
+            Example("Send the mean activation of a collection to a neuron on every update", "add collection numNeurons=5 in=net1 label=left",
+                "connect net1/left net1/Neuron_1 coupling"),
+            Example("Make a neuron's activation the strength of a synapse", "connect net1/Neuron_1:activation net1/Synapse_1:strength coupling"),
             Example("Make two collections and join them sparsely", "add collection numNeurons=5 in=net1 label=left", "add collection numNeurons=5 in=net1 label=right", "connect net1/left net1/right sparse connectionDensity=0.5")
         ),
-        usage = "connect <source> <target> [strategy] [key=value ...]",
+        usage = "connect <source[:attribute]> <target[:attribute]> [strategy | coupling] [key=value ...]",
         description = "Connect neurons or collections, or join neuron arrays with weight matrices. Strategies: " +
-                typeOptions<ConnectionStrategy>(connectionTypes).keys.joinToString(", "),
+                typeOptions<ConnectionStrategy>(connectionTypes).keys.joinToString(", ") + ". Or give coupling, to " +
+                "send what the source produces to the target on every update: any two objects of one network can " +
+                "be joined this way, such as a collection to a neuron, which then gets the mean. An attribute after " +
+                "a colon says what is sent or what receives it, when it should not be the usual. See attrs.",
         completer = { prior, partial ->
-            if (prior.size < 2) pathCandidates(partial)
-            else wordCandidates(typeOptions<ConnectionStrategy>(connectionTypes).keys, partial)
+            if (prior.size < 2) {
+                if (":" in partial) attributeCandidates(partial, producing = prior.isEmpty()) else pathCandidates(partial)
+            }
+            else wordCandidates(typeOptions<ConnectionStrategy>(connectionTypes).keys + COUPLING_WORD, partial)
         }
     ) { args -> connect(Arguments.parse(args)) }
 
@@ -1501,7 +1510,8 @@ private fun CommandShell.addComponent(type: String, arguments: Arguments): Strin
 }
 
 private suspend fun CommandShell.connect(arguments: Arguments): String {
-    if (arguments.words.size !in 2..3) fail("Usage: connect <source> <target> [strategy] [key=value ...]")
+    if (arguments.words.size !in 2..3) fail("Usage: connect <source[:attribute]> <target[:attribute]> [strategy | coupling] [key=value ...]")
+    if (arguments.words.getOrNull(2).equals(COUPLING_WORD, ignoreCase = true)) return connectWithCouplings(arguments)
     // Whatever can't be connected is skipped, so that a pattern like net1/* can be used. Neurons are connected if
     // both sides have some, and neuron arrays otherwise.
     val foundSources = targets(arguments.words[0])
@@ -1561,6 +1571,52 @@ private suspend fun CommandShell.connectLayers(network: Network, sources: List<N
     }
     addModels(network, matrices, "Connect neuron arrays")
     return if (matrices.size == 1) "Added ${matrices.single().id}." else "Added ${matrices.size} weight matrices."
+}
+
+/** The word that asks `connect` for couplings rather than synapses or weight matrices. */
+private const val COUPLING_WORD = "coupling"
+
+/**
+ * Makes a coupling from each source to each target that can receive something it sends, where there is none yet, as
+ * connecting selected objects with a coupling does in the GUI.
+ */
+private suspend fun CommandShell.connectWithCouplings(arguments: Arguments): String {
+    val (sourcePath, sent) = splitEndpoint(arguments.words[0])
+    val (targetPath, received) = splitEndpoint(arguments.words[1])
+    val foundSources = targets(sourcePath)
+    val foundTargets = targets(targetPath)
+    val network = networkOf(foundSources.first()) ?: fail("${foundSources.first().name} is not in a network.")
+    if (networkOf(foundTargets.first()) !== network) fail("Source and target must be in the same network.")
+    val sources = foundSources.models()
+    val destinations = foundTargets.models()
+    val pairs = network.openCouplingPairs(sources, destinations)
+    if (pairs.isEmpty()) {
+        val reason = network.couplingProblem(sources, destinations)
+        if (couplingConnection(network).allJoined(couplingEnds(sources), couplingEnds(destinations))) {
+            return "Added nothing: $sourcePath and $targetPath are $reason."
+        }
+        fail("Can't couple $sourcePath to $targetPath: $reason.")
+    }
+    val couplings = mutableListOf<NetworkCoupling>()
+    unhookingOnFailure(couplings) {
+        pairs.forEach { (source, target) ->
+            val coupling = NetworkCoupling(source, target).also { couplings += it }
+            if (sent != null || received != null) {
+                val producers = AttributeLookup.producers(source as AttributeContainer).named(sent, source)
+                val consumers = AttributeLookup.consumers(target as AttributeContainer).named(received, target)
+                coupling.setRoute(
+                    NetworkCoupling.route(producers, consumers) ?: fail(
+                        "${producers.joinToString(" or ") { it.simpleDescription }} can't be received by " +
+                            "${consumers.joinToString(" or ") { it.simpleDescription }}, even through a transform."
+                    )
+                )
+            }
+            arguments.options.forEach { (key, value) -> assign(coupling, key, value) }
+        }
+    }
+    addModels(network, couplings, "Add coupling")
+    return if (couplings.size == 1) "Added ${couplings.single().id}: ${couplings.single().description}."
+    else "Added ${couplings.size} couplings."
 }
 
 /**

@@ -37,6 +37,7 @@ fun updatingOrder(obj: NetworkModel): Int = when (obj) {
     is Synapse -> 80
     is GapJunction -> 82
     is SupervisedModel -> 90
+    is NetworkCoupling -> 95
     else -> 55
 }
 

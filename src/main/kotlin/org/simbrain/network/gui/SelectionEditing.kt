@@ -5,6 +5,7 @@
 package org.simbrain.network.gui
 
 import org.simbrain.network.core.*
+import org.simbrain.network.gui.dialogs.NetworkCouplingDialog
 import org.simbrain.network.gui.dialogs.neuron.NeuronDialog
 import org.simbrain.network.gui.dialogs.synapse.SynapseDialog
 import org.simbrain.network.gui.dialogs.text.TextDialog
@@ -21,7 +22,7 @@ internal val NetworkModel.supportsSelectionEditing: Boolean
     get() = when (this) {
         is InfoText -> false
         is NetworkTextObject -> true
-        is Neuron, is Synapse, is GapJunction, is NeuronArray, is WeightMatrix,
+        is Neuron, is Synapse, is GapJunction, is NetworkCoupling, is NeuronArray, is WeightMatrix,
         is ActivationSequence, is TensorLayer, is ConvolutionConnector, is PoolingConnector,
         is FlattenConnector, is NeuronCollection, is LanguageModel, is TinyLanguageModel,
         is Subnetwork -> true
@@ -92,9 +93,13 @@ internal class SelectionEditPlan(models: Collection<NetworkModel>) {
             is WeightMatrix -> requireNotNull(
                 (panel.getNode(first) as WeightMatrixNode).createEditDialog(models.filterIsInstance<WeightMatrix>())
             )
-            else -> models.map { it as EditableObject }.createEditorDialog(
-                titleName = if (models.size == 1) "Edit ${first.displayName}" else "Edit ${models.description()}"
-            )
+            // What one coupling sends depends on its two ends, so only what couplings share is edited together
+            is NetworkCoupling -> if (models.size == 1) NetworkCouplingDialog(panel, first) else models.editTogether()
+            else -> models.editTogether()
         }
     }
+
+    private fun List<NetworkModel>.editTogether() = map { it as EditableObject }.createEditorDialog(
+        titleName = if (size == 1) "Edit ${first().displayName}" else "Edit ${description()}"
+    )
 }

@@ -814,6 +814,18 @@ class NetworkActions(val networkPanel: NetworkPanel) {
         connect = { networkPanel.connectNeuronCollections() }
     )
 
+    val connectWithCoupling = createConnectAction(
+        name = "Connect selected objects with coupling",
+        description = "Send what each source object produces to each selected one on every update, optionally " +
+            "through transforms",
+        problem = {
+            networkPanel.network.couplingProblem(
+                networkPanel.selectionManager.sourceModels, networkPanel.selectionManager.selectedModels
+            )
+        },
+        connect = { networkPanel.connectWithCouplings() }
+    )
+
     val clipboardActions
         get() = listOf(cutAction, copyAction, pasteAction, duplicateAction)
 

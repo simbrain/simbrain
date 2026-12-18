@@ -1,6 +1,5 @@
 package org.simbrain.workspace.couplings
 
-import org.pmw.tinylog.Logger
 import org.simbrain.workspace.*
 import java.lang.reflect.Method
 
@@ -16,34 +15,13 @@ import java.lang.reflect.Method
 class CouplingCache(val couplingManager: CouplingManager) {
 
     /**
-     * The main cache for [Method] objects.
-     */
-    private val attributeMethods = HashMap<Class<AttributeContainer>, List<Method>>()
-
-    /**
-     * Cache properties of [Producible] methods like annotations and custom descriptions.
-     */
-    private val producerBuilders = HashMap<Method, (AttributeContainer) -> Producer>()
-
-    /**
-     * Cache properties of [Consumable] methods like annotations and custom descriptions.
-     */
-    private val consumerBuilders = HashMap<Method, (AttributeContainer) -> Consumer>()
-
-    /**
-     * Get all the [Producible] or [Consumable] methods from an [AttributeContainer] and put them in the main cache.
+     * Get all the [Producible] or [Consumable] methods of an [AttributeContainer].
      */
     fun getMethods(container: AttributeContainer): List<Method> {
         return getMethods(container.javaClass)
     }
 
-    fun getMethods(containerClass: Class<AttributeContainer>): List<Method> {
-        return attributeMethods.getOrPut(containerClass) {
-            containerClass.methods
-                    .filter { it.isProducible() || it.isConsumable() }
-                    .sortedBy { it.name }
-        }
-    }
+    fun getMethods(containerClass: Class<AttributeContainer>): List<Method> = AttributeLookup.methods(containerClass)
 
     fun getProducibleMethods(container: AttributeContainer): List<Method> {
         return getMethods(container).filter { it.isProducible() }
@@ -62,8 +40,7 @@ class CouplingCache(val couplingManager: CouplingManager) {
     }
 
     fun getVisibility(method: Method) = couplingManager.methodVisibilities.getOrElse(method) {
-        method.getAnnotation(Producible::class.java)?.defaultVisibility
-                ?: method.getAnnotation(Consumable::class.java).defaultVisibility
+        AttributeLookup.defaultVisibility(method)
     }
 
     fun AttributeContainer.getProducer(methodName: String): Producer {
@@ -74,34 +51,7 @@ class CouplingCache(val couplingManager: CouplingManager) {
         )
     }
 
-    fun AttributeContainer.getProducer(method: Method): Producer = producerBuilders.getOrPut(method) {
-
-        // The objects below are what are cached by the builder
-        val annotation = method.getAnnotation(Producible::class.java)
-                ?: throw IllegalArgumentException("Method ${method.name} is not producible.")
-
-        method.validateAttributeMethod()
-
-        val customDescription = javaClass.findMethod(annotation.customDescriptionMethod)
-        val arrayComponentsMethod = javaClass.findMethod(annotation.arrayComponentsMethod)
-        if (annotation.arrayComponentsMethod.isNotEmpty() && arrayComponentsMethod == null) {
-            Logger.warn(
-                "${javaClass.simpleName}.${method.name} names an arrayComponentsMethod " +
-                        "\"${annotation.arrayComponentsMethod}\" that does not exist, so its components are unnamed."
-            )
-        }
-
-        val customPriorityMethod = javaClass.findMethod(annotation.customPriorityMethod)
-
-        fun (attributeContainer: AttributeContainer) = Producer(
-                attributeContainer,
-                method,
-                description = annotation.description,
-                priority = customPriorityMethod?.invoke(attributeContainer) as? Int ?: annotation.priority,
-                customDescriptionMethod = customDescription,
-                arrayComponentsMethod = arrayComponentsMethod
-        )
-    }(this)
+    fun AttributeContainer.getProducer(method: Method): Producer = AttributeLookup.producer(this, method)
 
     fun AttributeContainer.getConsumer(methodName: String): Consumer {
         return javaClass.findConsumableMethod(methodName)?.let { method ->
@@ -111,26 +61,7 @@ class CouplingCache(val couplingManager: CouplingManager) {
         )
     }
 
-    fun AttributeContainer.getConsumer(method: Method): Consumer = consumerBuilders.getOrPut(method) {
-
-        // The objects below are what are cached by the builder
-        val annotation = method.getAnnotation(Consumable::class.java)
-                ?: throw IllegalArgumentException("Method ${method.name} is not consumable.")
-
-        method.validateAttributeMethod()
-
-        val customDescription = javaClass.findMethod(annotation.customDescriptionMethod)
-
-        val customPriorityMethod = javaClass.findMethod(annotation.customPriorityMethod)
-
-        fun (attributeContainer: AttributeContainer) = Consumer(
-                attributeContainer,
-                method,
-                description = annotation.description,
-                priority = customPriorityMethod?.invoke(attributeContainer) as? Int ?: annotation.priority,
-                customDescriptionMethod = customDescription
-        )
-    }(this)
+    fun AttributeContainer.getConsumer(method: Method): Consumer = AttributeLookup.consumer(this, method)
 
     fun getProducers(attributeContainer: AttributeContainer): Sequence<Producer> = sequence {
         getProducibleMethods(attributeContainer).forEach {
@@ -234,8 +165,6 @@ class CouplingCache(val couplingManager: CouplingManager) {
             }
         }
     }
-
-    private fun Class<AttributeContainer>.findMethod(name: String): Method? = methods.find { it.name == name }
 
     private fun Class<AttributeContainer>.findConsumableMethod(name: String): Method? = methods
         .firstOrNull { it.isConsumable() && it.name == name }

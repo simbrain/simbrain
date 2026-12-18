@@ -61,7 +61,8 @@ private const val ZOOM_TO_FIT_INTERVAL_MS = 20L
  * those nodes do; see [NetworkPanel.awaitEndpointNodes].
  */
 internal fun NetworkModel.waitsForEndpointNodes() =
-    this is Connector || this is TensorConnector || this is FlattenConnector || this is SynapseGroup
+    this is Connector || this is TensorConnector || this is FlattenConnector || this is SynapseGroup ||
+        this is NetworkCoupling
 
 /**
  * Main GUI representation of a [Network].
@@ -436,6 +437,8 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
             is SynapseGroupNode -> after(SynapseNode::class)
             is TensorConnectorNode -> after(SynapseGroupNode::class)
             is FlattenConnectorNode -> after(TensorConnectorNode::class)
+            // Over every other connection, since a coupling can run beside any of them
+            is NetworkCouplingNode -> edgeTier.childrenCount
             else -> null
         }
         val drawing = node.connectionDrawing
@@ -479,7 +482,7 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
         zoomToFit.request()
     }
 
-    private suspend fun createNode(model: NetworkModel): ScreenElement {
+    private suspend fun createNode(model: NetworkModel): ScreenElement? {
         return when (model) {
             is Neuron -> createNode(model)
             is Synapse -> createNode(model)
@@ -492,6 +495,7 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
             is SynapseGroup -> createNode(model)
             is TensorLayer -> createNode(model)
             is FlattenConnector -> createNode(model)
+            is NetworkCoupling -> createNode(model)
             is TensorConnector -> createNode(model)
             is Connector -> createNode(model)
             is Subnetwork -> createNode(model)
@@ -541,6 +545,17 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
     suspend fun createNode(flattenConnector: FlattenConnector): ScreenElement {
         awaitEndpointNodes(flattenConnector.source, flattenConnector.target)
         return addScreenElement { FlattenConnectorNode(this, flattenConnector) }
+    }
+
+    /**
+     * @return the coupling's node, or null if it is not drawn: one end is a synapse inside a synapse group, which has
+     * a node only while the group shows its synapses
+     */
+    suspend fun createNode(coupling: NetworkCoupling): ScreenElement? {
+        if (coupling.endpoints.any { network.holdsInGroup(it) }) return null
+        val source = modelNodeMap.get<ScreenElement>(coupling.source)
+        val target = modelNodeMap.get<ScreenElement>(coupling.target)
+        return addScreenElement { NetworkCouplingNode(this, coupling, source, target) }
     }
 
     suspend fun createNode(activationSequence: ActivationSequence) = addScreenElement { ActivationSequenceNode(this, activationSequence) }
@@ -653,7 +668,7 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
             else -> SubnetworkNode(this, subnetwork)
         }
 
-        val subnetworkNodes = subnetwork.modelList.allInUpdatingOrder.map { model ->
+        val subnetworkNodes = subnetwork.modelList.allInUpdatingOrder.mapNotNull { model ->
             modelNodeMap.getImmediately<ScreenElement>(model) ?: createNode(model)
         }
         val customInfoNode = subnetwork.customInfo?.let { model ->
@@ -949,6 +964,19 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
         // TODO: Ability to set defaults for weight matrix that is added
         makeAndAddWithUndo("Connect layers") {
             weightMatrixConnection.openPairs(sources, targets).map { (source, target) -> WeightMatrix(source, target) }
+        }
+    }
+
+    /**
+     * Make a coupling from each of [sources] to each of [targets] that can receive something it sends, where there is
+     * none yet.
+     */
+    suspend fun connectWithCouplings(
+        sources: List<NetworkModel> = selectionManager.sourceModels,
+        targets: List<NetworkModel> = selectionManager.selectedModels
+    ) {
+        makeAndAddWithUndo("Add coupling") {
+            network.openCouplingPairs(sources, targets).map { (source, target) -> NetworkCoupling(source, target) }
         }
     }
 

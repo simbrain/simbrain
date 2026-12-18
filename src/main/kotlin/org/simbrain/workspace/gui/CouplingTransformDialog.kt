@@ -11,12 +11,12 @@ package org.simbrain.workspace.gui
 import org.simbrain.util.*
 import org.simbrain.util.propertyeditor.AnnotatedPropertyEditor
 import org.simbrain.workspace.*
+import org.simbrain.workspace.couplings.AttributeLookup
 import org.simbrain.workspace.couplings.BroadcastOperation
 import org.simbrain.workspace.couplings.Coupling
 import org.simbrain.workspace.couplings.CouplingOperation
 import org.simbrain.workspace.couplings.couplingOperationTypes
 import org.simbrain.workspace.gui.couplingmanager.DesktopCouplingManager
-import smile.math.matrix.Matrix
 import java.awt.*
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
@@ -303,22 +303,7 @@ class CouplingTransformDialog(
  * non-suspending producers are sampled, and only an unambiguous answer counts — if the container's
  * producers disagree about the size, there is no hint.
  */
-fun inferTargetArraySize(workspace: Workspace, consumer: Consumer): Int? = runCatching {
-    with(workspace.couplingManager) {
-        consumer.baseObject.producers
-            .mapNotNull { candidate ->
-                // A hint only; a getter that objects to being sampled simply contributes nothing
-                when (val value = runCatching { candidate.tryGetValueNow() }.getOrNull()) {
-                    is DoubleArray -> value.size
-                    is Matrix -> value.size().toInt()
-                    else -> null
-                }
-            }
-            .distinct()
-            .singleOrNull()
-            ?.takeIf { it > 0 }
-    }
-}.getOrNull()
+fun inferTargetArraySize(consumer: Consumer): Int? = AttributeLookup.arraySize(consumer.baseObject)
 
 /**
  * The window a spawning component lives in, so the editor can be owned by it: ownership, not
@@ -333,7 +318,7 @@ private val Component?.windowAncestor: Window?
 fun showTransformEditor(parent: Component?, workspace: Workspace, coupling: Coupling) {
     CouplingTransformDialog(
         coupling.producer, coupling.consumer, coupling.transforms,
-        broadcastSizeHint = inferTargetArraySize(workspace, coupling.consumer),
+        broadcastSizeHint = inferTargetArraySize(coupling.consumer),
         owner = parent.windowAncestor
     ) { transforms ->
         try {
@@ -356,7 +341,7 @@ fun showTransformEditor(parent: Component?, workspace: Workspace, coupling: Coup
 fun showTransformEditorForNewCoupling(parent: Component?, workspace: Workspace, producer: Producer, consumer: Consumer) {
     CouplingTransformDialog(
         producer, consumer, emptyList(),
-        broadcastSizeHint = inferTargetArraySize(workspace, consumer),
+        broadcastSizeHint = inferTargetArraySize(consumer),
         owner = parent.windowAncestor
     ) { transforms ->
         try {

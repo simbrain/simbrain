@@ -117,6 +117,7 @@ val NetworkPanel.connectMenu
             add(connectWithWeightMatrix)
             add(connectWithSynapseGroup)
             add(connectWithGapJunction)
+            add(connectWithCoupling)
         }
     }
 

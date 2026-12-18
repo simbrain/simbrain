@@ -11,6 +11,7 @@ import org.simbrain.custom_sims.NewSimulation
 import org.simbrain.custom_sims.SimulationScope
 import org.simbrain.network.NetworkComponent
 import org.simbrain.network.core.Network
+import org.simbrain.network.core.NetworkCoupling
 import org.simbrain.network.core.Neuron
 import org.simbrain.network.core.NeuronArray
 import org.simbrain.network.core.NeuronCollection
@@ -29,8 +30,8 @@ class CouplingDemosTest {
         return scope.workspace to network
     }
 
-    private inline fun <reified T : CouplingOperation<*, *>> Workspace.targetOf(): Any =
-        couplingManager.couplings.first { it.transforms.firstOrNull() is T }.consumer.baseObject
+    private inline fun <reified T : CouplingOperation<*, *>> Network.targetOf(): Any =
+        getModels<NetworkCoupling>().first { it.transforms.firstOrNull() is T }.target
 
     private fun Network.neuron(label: String) = getModels<Neuron>().first { it.label == label }
 
@@ -39,23 +40,23 @@ class CouplingDemosTest {
         val (workspace, network) = open(scalarTransforms)
         network.neuron("Input").activation = -0.4
         workspace.iterateSuspend(1)
-        assertEquals(-0.8, (workspace.targetOf<ScaleOperation>() as Neuron).activation, 1e-9)
-        assertEquals(0.1, (workspace.targetOf<OffsetOperation>() as Neuron).activation, 1e-9)
-        assertEquals(0.0, (workspace.targetOf<CoerceInOperation>() as Neuron).activation, 1e-9)
+        assertEquals(-0.8, (network.targetOf<ScaleOperation>() as Neuron).activation, 1e-9)
+        assertEquals(0.1, (network.targetOf<OffsetOperation>() as Neuron).activation, 1e-9)
+        assertEquals(0.0, (network.targetOf<CoerceInOperation>() as Neuron).activation, 1e-9)
     }
 
     @Test
     fun `scalar outputs are consistent with the input when the sim opens`() = runBlocking {
-        val (workspace, _) = open(scalarTransforms)
-        assertEquals(0.5, (workspace.targetOf<OffsetOperation>() as Neuron).activation, 1e-9)
+        val (_, network) = open(scalarTransforms)
+        assertEquals(0.5, (network.targetOf<OffsetOperation>() as Neuron).activation, 1e-9)
     }
 
     @Test
     fun `filters hold their last value when they block`() = runBlocking {
         val (workspace, network) = open(scalarTransforms)
         val input = network.neuron("Input")
-        val threshold = workspace.targetOf<ThresholdOperation>() as Neuron
-        val deadband = workspace.targetOf<DeadbandOperation>() as Neuron
+        val threshold = network.targetOf<ThresholdOperation>() as Neuron
+        val deadband = network.targetOf<DeadbandOperation>() as Neuron
         input.activation = 0.8
         workspace.iterateSuspend(1)
         input.activation = 0.2
@@ -70,7 +71,7 @@ class CouplingDemosTest {
     fun `on change shows a value only on the update it changes`() = runBlocking {
         val (workspace, network) = open(scalarTransforms)
         val input = network.neuron("Input")
-        val pulse = workspace.targetOf<OnChangeOperation>() as Neuron
+        val pulse = network.targetOf<OnChangeOperation>() as Neuron
         input.activation = 0.3
         workspace.iterateSuspend(1)
         assertEquals(0.3, pulse.activation, 1e-9)
@@ -85,14 +86,29 @@ class CouplingDemosTest {
         network.getModels<NeuronCollection>().first { it.label == "Input array" }.activationArray = pattern
         network.neuron("Input").activation = 0.7
         workspace.iterateSuspend(1)
-        assertEquals(0.1, (workspace.targetOf<MeanOperation>() as Neuron).activation, 1e-9)
-        assertEquals(0.5, (workspace.targetOf<SumOperation>() as Neuron).activation, 1e-9)
-        assertEquals(0.4, (workspace.targetOf<MaxOperation>() as Neuron).activation, 1e-9)
-        assertEquals(0.3, (workspace.targetOf<ElementOperation>() as Neuron).activation, 1e-9)
+        assertEquals(0.1, (network.targetOf<MeanOperation>() as Neuron).activation, 1e-9)
+        assertEquals(0.5, (network.targetOf<SumOperation>() as Neuron).activation, 1e-9)
+        assertEquals(0.4, (network.targetOf<MaxOperation>() as Neuron).activation, 1e-9)
+        assertEquals(0.3, (network.targetOf<ElementOperation>() as Neuron).activation, 1e-9)
         assertArrayEquals(doubleArrayOf(0.4, -1.0, 0.6, 0.2, 0.8),
-            (workspace.targetOf<NormalizeOperation>() as NeuronCollection).activationArray, 1e-9)
-        val broadcast = workspace.couplingManager.couplings.first { it.transforms.any { t -> t is BroadcastOperation } }
-        assertArrayEquals(DoubleArray(5) { 1.4 }, (broadcast.consumer.baseObject as NeuronCollection).activationArray, 1e-9)
+            (network.targetOf<NormalizeOperation>() as NeuronCollection).activationArray, 1e-9)
+        val broadcast = network.getModels<NetworkCoupling>().first { it.transforms.any { t -> t is BroadcastOperation } }
+        assertArrayEquals(DoubleArray(5) { 1.4 }, (broadcast.target as NeuronCollection).activationArray, 1e-9)
+    }
+
+    @Test
+    fun `couplings inside a network are network couplings and the rest stay with the workspace`() = runBlocking {
+        val (scalarWorkspace, scalarNetwork) = open(scalarTransforms)
+        assertEquals(6, scalarNetwork.getModels<NetworkCoupling>().size)
+        assertTrue(scalarWorkspace.couplingManager.couplings.isEmpty())
+
+        val (arrayWorkspace, arrayNetwork) = open(arrayTransforms)
+        assertEquals(6, arrayNetwork.getModels<NetworkCoupling>().size)
+        assertTrue(arrayWorkspace.couplingManager.couplings.isEmpty())
+
+        val (plotWorkspace, plotNetwork) = open(populationPlot)
+        assertEquals(listOf("Broadcast ×200"), plotNetwork.getModels<NetworkCoupling>().single().transforms.map { it.displayLabel })
+        assertEquals(2, plotWorkspace.couplingManager.couplings.size)
     }
 
     @Test

@@ -5,6 +5,7 @@
 package org.simbrain.network.gui
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -19,13 +20,17 @@ import org.simbrain.network.core.Neuron
 import org.simbrain.network.core.NeuronArray
 import org.simbrain.network.core.NeuronCollection
 import org.simbrain.network.core.Synapse
+import org.simbrain.network.core.SynapseGroup
 import org.simbrain.network.gui.dialogs.NetworkCouplingDialog
 import org.simbrain.network.gui.nodes.NetworkCouplingNode
 import org.simbrain.util.awaitUntil
 import org.simbrain.util.onEdt
 import org.simbrain.util.point
 import org.simbrain.workspace.couplings.AttributeLookup
+import java.awt.event.ActionEvent
 import javax.swing.Action
+import javax.swing.JComponent
+import javax.swing.KeyStroke
 
 class NetworkCouplingGuiTest : NetworkPanelDeleteUndoTestBase() {
 
@@ -87,6 +92,37 @@ class NetworkCouplingGuiTest : NetworkPanelDeleteUndoTestBase() {
         nodeOf(coupling)
         network.update()
         assertEquals(0.5, target.activation, 1e-12)
+    }
+
+    @Test
+    fun `the 5 key still toggles weight visibility`() = runBlocking {
+        val (source, target) = network.addNeurons(2)
+        selectSourceAndTarget(listOf(source), listOf(target))
+        awaitUntil { stateOf(panel.networkActions.connectWithCoupling).first }
+        val bound = panel.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).get(KeyStroke.getKeyStroke("5"))
+        val visible = onEdt { panel.freeWeightsVisible }
+
+        onEdt { panel.actionMap.get(bound).actionPerformed(ActionEvent(panel, ActionEvent.ACTION_PERFORMED, "5")) }
+
+        awaitUntil { panel.freeWeightsVisible != visible }
+        assertTrue(couplings().isEmpty())
+    }
+
+    @Test
+    fun `a coupling to a synapse inside a synapse group is added without a node and without stalling`() = runBlocking {
+        val left = NeuronCollection(network.addNeurons(2))
+        val right = NeuronCollection(network.addNeurons(2))
+        network.addNetworkModels(left, right)
+        val group = SynapseGroup(left, right)
+        network.addNetworkModel(group)
+        val (neuron) = network.addNeurons(1)
+        awaitUntil { panel.modelNodeMap.peek(neuron) != null && panel.modelNodeMap.peek(group) != null }
+        val coupling = NetworkCoupling(neuron, group.synapses.first())
+
+        withTimeout(5000) { network.addNetworkModel(coupling) }
+
+        assertEquals(listOf(coupling), couplings())
+        assertNull(panel.modelNodeMap.peek(coupling))
     }
 
     @Test

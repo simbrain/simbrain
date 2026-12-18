@@ -817,7 +817,7 @@ class NetworkActions(val networkPanel: NetworkPanel) {
     val connectWithCoupling = createConnectAction(
         name = "Connect selected objects with coupling",
         description = "Send what each source object produces to each selected one on every update, optionally " +
-            "through transforms (5)",
+            "through transforms",
         problem = {
             networkPanel.network.couplingProblem(
                 networkPanel.selectionManager.sourceModels, networkPanel.selectionManager.selectedModels

@@ -482,7 +482,7 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
         zoomToFit.request()
     }
 
-    private suspend fun createNode(model: NetworkModel): ScreenElement {
+    private suspend fun createNode(model: NetworkModel): ScreenElement? {
         return when (model) {
             is Neuron -> createNode(model)
             is Synapse -> createNode(model)
@@ -547,7 +547,12 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
         return addScreenElement { FlattenConnectorNode(this, flattenConnector) }
     }
 
-    suspend fun createNode(coupling: NetworkCoupling): ScreenElement {
+    /**
+     * @return the coupling's node, or null if it is not drawn: one end is a synapse inside a synapse group, which has
+     * a node only while the group shows its synapses
+     */
+    suspend fun createNode(coupling: NetworkCoupling): ScreenElement? {
+        if (coupling.endpoints.any { network.holdsInGroup(it) }) return null
         val source = modelNodeMap.get<ScreenElement>(coupling.source)
         val target = modelNodeMap.get<ScreenElement>(coupling.target)
         return addScreenElement { NetworkCouplingNode(this, coupling, source, target) }
@@ -663,7 +668,7 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
             else -> SubnetworkNode(this, subnetwork)
         }
 
-        val subnetworkNodes = subnetwork.modelList.allInUpdatingOrder.map { model ->
+        val subnetworkNodes = subnetwork.modelList.allInUpdatingOrder.mapNotNull { model ->
             modelNodeMap.getImmediately<ScreenElement>(model) ?: createNode(model)
         }
         val customInfoNode = subnetwork.customInfo?.let { model ->

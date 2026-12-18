@@ -370,6 +370,88 @@ class NetworkCouplingTest {
     }
 
     @Test
+    fun `a coupling that keeps failing announces it once and stays failed until a whole update succeeds`() {
+        val net = Network()
+        val source = clampedNeuron(0.5)
+        val target = NeuronArray(4)
+        val coupling = NetworkCoupling(source, target)
+        coupling.setRoute(coupling.producer, coupling.consumer, listOf(BroadcastOperation(2)))
+        net.add(source, target, coupling)
+        var announced = 0
+        coupling.events.failureChanged.on(kotlinx.coroutines.Dispatchers.Unconfined) { announced++ }
+
+        repeat(3) { net.update() }
+        assertNotNull(coupling.failure)
+        assertEquals(1, announced)
+
+        coupling.setRoute(coupling.producer, coupling.consumer, listOf(BroadcastOperation(4)))
+        net.update()
+        assertNull(coupling.failure)
+    }
+
+    @Test
+    fun `a label is not a way to couple objects that have nothing else in common`() {
+        val net = Network()
+        val neuron = Neuron()
+        val subnetwork = org.simbrain.network.subnetworks.Hopfield(4)
+        net.add(neuron, subnetwork)
+
+        assertNull(NetworkCoupling.defaultRoute(neuron, subnetwork))
+        assertEquals(
+            "nothing ${neuron.displayName} sends can be received by ${subnetwork.displayName}",
+            net.couplingProblem(listOf(neuron), listOf(subnetwork))
+        )
+    }
+
+    @Test
+    fun `couplings carry in an update sequence without buffered or priority update`() {
+        val net = Network()
+        val source = clampedNeuron(0.5)
+        val target = Neuron()
+        net.add(source, target, NetworkCoupling(source, target))
+        net.updateManager.clear()
+        net.updateManager.addAction(org.simbrain.network.update_actions.UpdateNetworkModel(target, net))
+
+        net.update()
+
+        assertEquals(0.5, target.activation, 1e-12)
+    }
+
+    @Test
+    fun `a collection given along with its own neurons is coupled as the collection`() {
+        val net = Network()
+        val collection = net.collection(0.2, 0.4)
+        val target = Neuron()
+        net.add(target)
+
+        assertEquals(
+            listOf<Pair<NetworkModel, NetworkModel>>(collection to target),
+            net.openCouplingPairs(collection.neuronList + collection, listOf(target))
+        )
+        assertEquals(
+            listOf<Pair<NetworkModel, NetworkModel>>(target to collection),
+            net.openCouplingPairs(listOf(target), collection.neuronList + collection)
+        )
+    }
+
+    @Test
+    fun `a synapse inside a synapse group is not offered for coupling`() {
+        val net = Network()
+        val left = net.collection(0.0, 0.0)
+        val right = net.collection(0.0, 0.0)
+        val group = SynapseGroup(left, right)
+        val neuron = Neuron()
+        net.add(group, neuron)
+        val inside = group.synapses.first()
+
+        assertTrue(net.openCouplingPairs(listOf(neuron), listOf(inside)).isEmpty())
+        assertEquals(
+            "a synapse inside a synapse group can't be coupled by itself",
+            net.couplingProblem(listOf(neuron), listOf(inside))
+        )
+    }
+
+    @Test
     fun `a coupling copied onto other ends keeps its route`() {
         val net = Network()
         val first = net.collection(0.2, 0.4)

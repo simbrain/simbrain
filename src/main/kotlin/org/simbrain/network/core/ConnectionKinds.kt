@@ -111,18 +111,35 @@ fun couplingConnection(network: Network): ConnectionKind<NetworkModel> {
     return ConnectionKind(
         "a coupling", "objects",
         endsFor = { listOfNotNull(it.takeIf { it is AttributeContainer }) },
-        unsuitable = { source, target -> NetworkCoupling.routeProblem(source, target) },
+        unsuitable = { source, target ->
+            if (network.holdsInGroup(source) || network.holdsInGroup(target)) {
+                "a synapse inside a synapse group can't be coupled by itself"
+            } else {
+                NetworkCoupling.routeProblem(source, target)
+            }
+        },
         isJoined = { source, target -> (source to target) in coupled }
     )
 }
 
 /**
+ * Whether [model] is a synapse that belongs to one of this network's synapse groups rather than to the network. Such
+ * a synapse has a place on the canvas only while its group shows its synapses, so a coupling to it can't be drawn.
+ */
+fun Network.holdsInGroup(model: NetworkModel): Boolean = model is Synapse && model !in freeSynapses
+
+/**
  * What of [models] a coupling is made from or to: everything but the connections among them, or the connections if
  * there is nothing else. Selecting neurons with a lasso also selects the synapses between them, and it is then the
- * neurons that are meant.
+ * neurons that are meant. A neuron collection given along with its own neurons stands for them, so that their
+ * activity is not sent twice.
  */
-fun couplingEnds(models: Collection<NetworkModel>): List<NetworkModel> =
-    models.filter { it !is Connection && it !is Connector && it !is SynapseGroup }.ifEmpty { models.toList() }
+fun couplingEnds(models: Collection<NetworkModel>): List<NetworkModel> {
+    val standing = models.filter { it !is Connection && it !is Connector && it !is SynapseGroup }
+    if (standing.isEmpty()) return models.toList()
+    val collected = standing.filterIsInstance<NeuronCollection>().flatMapTo(HashSet<NetworkModel>()) { it.neuronList }
+    return standing.filter { it !in collected }
+}
 
 /** The pairs a coupling can be made between, from one of [sources] to one of [targets], and has not been. */
 fun Network.openCouplingPairs(

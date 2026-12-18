@@ -9,7 +9,7 @@
  * [CouplingOperation]) and has nothing else to do with a workspace: workspace couplings join components, and are
  * updated between component updates.
  *
- * The network reads every coupling before any delivers (see [Network.bufferedUpdate]), so what one coupling sends
+ * The network reads every coupling before any delivers, at the start of each update, so what one coupling sends
  * does not depend on which others were made first. Nothing is learned through a coupling: training treats it as
  * outside input, and passes no error back through it.
  */
@@ -97,6 +97,10 @@ class NetworkCoupling @XStreamConstructor private constructor(
             field = value
             if (changed) events.failureChanged.fire()
         }
+
+    /** Whether either half of the update under way could not be carried out. */
+    @Transient
+    private var failedThisUpdate = false
 
     @Transient
     private var stopListening: List<() -> Unit> = emptyList()
@@ -210,6 +214,7 @@ class NetworkCoupling @XStreamConstructor private constructor(
      */
     suspend fun read() {
         pending = null
+        failedThisUpdate = false
         if (!isEnabled) return
         guarded {
             pending = carrier().read()?.let { delivery ->
@@ -228,25 +233,27 @@ class NetworkCoupling @XStreamConstructor private constructor(
      * Second half of an update: hand over what [read] read.
      */
     suspend fun deliver() {
-        val delivery = pending ?: return
+        val delivery = pending
         pending = null
-        guarded { carrier().deliver(delivery) }
+        if (delivery != null) guarded { carrier().deliver(delivery) }
+        // Only now, so that a coupling that reads but can't deliver stays failed from one update to the next
+        if (!failedThisUpdate) failure = null
     }
 
     /**
-     * Runs one half of an update. A coupling that can't carry its value says so in [failure] and is logged once, and
-     * the network update goes on.
+     * Runs one half of an update. A coupling that can't carry its value says so in [failure], is logged when it
+     * starts to fail, and the network update goes on.
      */
     private suspend fun guarded(step: suspend () -> Unit) {
         try {
             step()
-            failure = null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             val cause = e.cause ?: e
             val reason = cause.message ?: cause.javaClass.simpleName
             if (failure == null) Logger.error(e, "Coupling $displayName could not carry its value: $reason")
+            failedThisUpdate = true
             failure = reason
         }
     }
@@ -280,10 +287,16 @@ class NetworkCoupling @XStreamConstructor private constructor(
          * that the two objects prefer, as a workspace coupling between them would use, joined directly where their
          * types match and otherwise through the one transform that makes them match. Many values go to one as their
          * mean, and one goes to many by being repeated.
+         *
+         * Text is left out. Every model has a label, so with text any two objects could be coupled, and a new
+         * coupling between objects with nothing else in common would copy one label over the other.
          */
         fun defaultRoute(source: NetworkModel, target: NetworkModel): Route? {
             if (source !is AttributeContainer || target !is AttributeContainer) return null
-            return route(AttributeLookup.producers(source), AttributeLookup.consumers(target))
+            return route(
+                AttributeLookup.producers(source).filter { it.type != String::class.java },
+                AttributeLookup.consumers(target).filter { it.type != String::class.java }
+            )
         }
 
         /**

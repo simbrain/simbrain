@@ -158,13 +158,26 @@ class Network: CoroutineScope, EditableObject {
 
     private var shouldUpdateTimeType = true
 
+    /**
+     * Whether the update under way has already carried the couplings, so that [bufferedUpdate] and
+     * [updateModelsByPriority], which carry them when called by themselves, leave them alone.
+     */
+    @Transient
+    private var couplingsCarried = false
+
     private suspend fun updateInternal(name: String) {
         Blas.ensureDefaultThreads()
-        // Main update
-        updateManager.actionList.forEach {
-            PerformanceMonitor.record(it, "${name}:${it.description}") {
-                it.run()
+        // Whatever the update sequence holds, couplings carry once, before it
+        updateCouplings(networkModels.updatePlan.couplings)
+        couplingsCarried = true
+        try {
+            updateManager.actionList.forEach {
+                PerformanceMonitor.record(it, "${name}:${it.description}") {
+                    it.run()
+                }
             }
+        } finally {
+            couplingsCarried = false
         }
 
         if (shouldUpdateTimeType) {
@@ -205,7 +218,7 @@ class Network: CoroutineScope, EditableObject {
      * value elements.
      */
     suspend fun updateModelsByPriority() {
-        updateCouplings(networkModels.updatePlan.couplings)
+        if (!couplingsCarried) updateCouplings(networkModels.updatePlan.couplings)
         networkModels.allInPriorityOrder.forEach {
             it.accumulateInputs()
             it.update()
@@ -228,7 +241,7 @@ class Network: CoroutineScope, EditableObject {
     suspend fun bufferedUpdate() {
         val plan = networkModels.updatePlan
         val parallel = parallelUpdate ?: NetworkPreferences.parallelUpdate
-        updateCouplings(plan.couplings)
+        if (!couplingsCarried) updateCouplings(plan.couplings)
         plan.neuronChunks.forEachInParallel(parallel) { it.accumulateInputs() }
         plan.otherModels.forEach { it.accumulateInputs() }
         plan.neuronUpdateChunks.forEachInParallel(parallel) { it.update() }
@@ -239,7 +252,8 @@ class Network: CoroutineScope, EditableObject {
     /**
      * Carry a value over each coupling. Every coupling reads before any delivers, so that what one sends does not
      * depend on what another has already delivered, and so not on the order they were made in. This comes first in an
-     * update, which puts what is delivered among the inputs that the update then uses.
+     * update, before the update sequence, which puts what is delivered among the inputs that the update then uses
+     * whatever actions the sequence holds.
      */
     private suspend fun updateCouplings(couplings: List<NetworkCoupling>) {
         if (couplings.isEmpty()) return

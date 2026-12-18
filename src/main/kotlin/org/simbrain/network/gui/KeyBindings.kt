@@ -85,7 +85,6 @@ fun NetworkPanel.addKeyBindings() {
     bind(KeyCombination('2')) { connectSelectedModelsDefault() }
     bind(KeyCombination('3')) { connectSelectedModelsCustom() }
     bindTo("4", networkActions.connectWithGapJunction)
-    bindTo("5", networkActions.connectWithCoupling)
     bindTo("6", networkActions.selectIncomingWeightsAction)
     bindTo("7", networkActions.selectOutgoingWeightsAction)
     bind("8") {

@@ -334,6 +334,42 @@ class NetworkCouplingTest {
     }
 
     @Test
+    fun `a coupling made from a route sends that way and one whose types do not follow is refused`() {
+        val net = Network()
+        val collection = net.collection(0.2, 0.4)
+        val target = clampedNeuron(0.0)
+        val producer = AttributeLookup.producers(collection).first { it.method.name == "getActivationArray" }
+        val consumer = AttributeLookup.consumers(target).first { it.method.name == "setActivation" }
+        net.add(target)
+        runBlocking { net.addCoupling(producer, consumer, SumOperation(), ScaleOperation(0.5)) }
+
+        net.update()
+
+        assertEquals(0.3, target.activation, 1e-12)
+        assertThrows(MismatchedAttributesException::class.java) {
+            NetworkCoupling(NetworkCoupling.Route(producer, consumer, emptyList()))
+        }
+    }
+
+    @Test
+    fun `a saved coupling whose source no longer has what it sent still loads and says so`() {
+        val net = Network()
+        val source = clampedNeuron(0.5)
+        val target = Neuron()
+        net.add(source, target, NetworkCoupling(source, target))
+        val xml = getNetworkXStream().toXML(net)
+        assertTrue("<producerMethod>getActivation</producerMethod>" in xml, xml)
+
+        val restored = getNetworkXStream()
+            .fromXML(xml.replace("<producerMethod>getActivation<", "<producerMethod>getGone<")) as Network
+        restored.update()
+
+        val failure = restored.getModels<NetworkCoupling>().single().failure
+        assertNotNull(failure)
+        assertTrue("getGone" in failure!!, failure)
+    }
+
+    @Test
     fun `a coupling copied onto other ends keeps its route`() {
         val net = Network()
         val first = net.collection(0.2, 0.4)

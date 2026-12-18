@@ -34,9 +34,17 @@ import org.simbrain.workspace.couplings.MeanOperation
 import smile.math.matrix.Matrix
 import java.lang.reflect.Type
 
-class NetworkCoupling @XStreamConstructor constructor(
+/**
+ * The primary constructor is how a saved coupling is restored: it takes the saved names as they are, so that a
+ * coupling whose source or target no longer has a method of that name still loads, and says what is missing when it
+ * is updated.
+ */
+class NetworkCoupling @XStreamConstructor private constructor(
     val source: NetworkModel,
-    val target: NetworkModel
+    val target: NetworkModel,
+    producerMethod: String,
+    consumerMethod: String,
+    consumerType: String
 ) : Connection() {
 
     override val endpoints: List<NetworkModel> get() = listOf(source, target)
@@ -52,15 +60,15 @@ class NetworkCoupling @XStreamConstructor constructor(
     override val events: NetworkCouplingEvents = NetworkCouplingEvents()
 
     /** The name of the method of [source] that the value is read from. */
-    var producerMethod: String
+    var producerMethod: String = producerMethod
         private set
 
     /** The name of the method of [target] that the value is handed to. */
-    var consumerMethod: String
+    var consumerMethod: String = consumerMethod
         private set
 
     /** The type [consumerMethod] takes, which tells apart methods of [target] that share a name. */
-    var consumerType: String
+    var consumerType: String = consumerType
         private set
 
     /** What the value goes through on its way, in order. Replaced as a whole by [setRoute], never edited in place. */
@@ -95,14 +103,40 @@ class NetworkCoupling @XStreamConstructor constructor(
 
     init {
         require(source !== target) { "A coupling joins two different objects." }
-        val route = defaultRoute(source, target)
-            ?: throw IllegalArgumentException(routeProblem(source, target) ?: "Nothing can be sent that way.")
-        producerMethod = route.producer.method.name
-        consumerMethod = route.consumer.method.name
-        consumerType = route.consumer.type.typeName
-        transforms = route.transforms
         attach()
     }
+
+    /**
+     * A coupling that sends as [route] says, between the two network models that the route's producer and consumer
+     * belong to.
+     *
+     * @throws MismatchedAttributesException if the types do not follow from the producer through the transforms to
+     * the consumer
+     */
+    constructor(route: Route) : this(
+        route.producer.baseObject.asEnd(),
+        route.consumer.baseObject.asEnd(),
+        route.producer.method.name,
+        route.consumer.method.name,
+        route.consumer.type.typeName
+    ) {
+        try {
+            setRoute(route)
+        } catch (e: MismatchedAttributesException) {
+            detach()
+            throw e
+        }
+    }
+
+    /**
+     * A coupling from [source] to [target] that sends the way [defaultRoute] says.
+     *
+     * @throws IllegalArgumentException if nothing [source] sends can be received by [target]
+     */
+    constructor(source: NetworkModel, target: NetworkModel) : this(
+        defaultRoute(source, target)
+            ?: throw IllegalArgumentException(routeProblem(source, target) ?: "Nothing can be sent that way.")
+    )
 
     constructor(source: NetworkModel, target: NetworkModel, template: NetworkCoupling) : this(source, target) {
         copyFrom(template)
@@ -269,6 +303,9 @@ class NetworkCoupling @XStreamConstructor constructor(
                     { it.transforms.size }
                 ))
 
+        private fun AttributeContainer.asEnd(): NetworkModel =
+            this as? NetworkModel ?: throw IllegalArgumentException("$this is not part of a network.")
+
         /** Why nothing can be sent from [source] to [target], or null if something can. */
         fun routeProblem(source: NetworkModel, target: NetworkModel): String? = when {
             source === target -> "a coupling joins two different objects"
@@ -319,4 +356,18 @@ class NetworkCoupling @XStreamConstructor constructor(
             }
         }
     }
+}
+
+/**
+ * Add to this network a coupling that sends what [producer] reads through [transforms], in order, to [consumer].
+ *
+ * @throws MismatchedAttributesException if the types do not follow from the producer through the transforms to the
+ * consumer
+ */
+suspend fun Network.addCoupling(
+    producer: Producer,
+    consumer: Consumer,
+    vararg transforms: CouplingOperation<*, *>
+): NetworkCoupling = NetworkCoupling(NetworkCoupling.Route(producer, consumer, transforms.toList())).also {
+    addNetworkModel(it)
 }

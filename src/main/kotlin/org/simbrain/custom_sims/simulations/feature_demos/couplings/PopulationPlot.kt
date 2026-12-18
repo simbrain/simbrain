@@ -12,6 +12,7 @@ import org.simbrain.custom_sims.simulations.neuroscience.IZHIKEVICH_TIME_STEP
 import org.simbrain.custom_sims.simulations.neuroscience.izhikevichArray
 import org.simbrain.network.NetworkComponent
 import org.simbrain.network.core.Neuron
+import org.simbrain.network.core.addCoupling
 import org.simbrain.plot.rasterchart.RasterPlotComponent
 import org.simbrain.plot.timeseries.TimeSeriesPlotComponent
 import org.simbrain.util.place
@@ -44,8 +45,11 @@ val populationPlot = newSim("coupling_population_plot") {
     val plot = addTimeSeriesComponent(PLOT, MEAN_POTENTIAL)
 
     with(couplingManager) {
-        stimulus.getProducer(stimulus::activation) via BroadcastOperation(POPULATION_SIZE) couple
-                population.consumers.first { it.method.name == "addInputs" && it.type != Matrix::class.java }
+        network.addCoupling(
+            stimulus.getProducer(stimulus::activation),
+            population.consumers.first { it.method.name == "addInputs" && it.type != Matrix::class.java },
+            BroadcastOperation(POPULATION_SIZE)
+        )
         val series = plot.model.timeSeriesList[0]
         population.getProducer(population::activationArray) via MeanOperation() couple
                 series.getConsumer(series::setValue)
@@ -67,8 +71,8 @@ val populationPlot = newSim("coupling_population_plot") {
         their average membrane potential. That average is a rough analog of the local field potential recorded
         from real brain tissue.
 
-        The dashed arrow shows a second coupling, from `$STIMULUS` into the population through `Broadcast`, which
-        copies one value to every neuron. So one neuron drives the whole population, and one line reads it out.
+        The arrow in the network is a second coupling, from `$STIMULUS` into the population through `Broadcast`,
+        which copies one value to every neuron. So one neuron drives the whole population, and one line reads it out.
 
         # Simulation Details
 
@@ -137,6 +141,5 @@ private suspend fun SimulationScope.setUpPopulationPlot(workspace: Workspace) {
             place(raster, left + networkWidth + SIM_WINDOW_GAP, SIM_WINDOW_GAP, 520, 330)
             place(plot, left + networkWidth + SIM_WINDOW_GAP, SIM_WINDOW_GAP + 330 + SIM_WINDOW_GAP, 520, 300)
         }
-        addCouplingArrows(workspace, networkComponent, getNetworkPanel(networkComponent))
     }
 }

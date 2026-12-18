@@ -1,6 +1,7 @@
 /**
  * The third coupling demo: transforms between arrays and single numbers. A neuron group is summarized by Mean, Sum,
- * Max, and Element, and rescaled by Normalize, and a single neuron is spread across a group by Broadcast.
+ * Max, and Element, and rescaled by Normalize, and a single neuron is spread across a group by Broadcast. The
+ * couplings are network couplings, so the network draws and saves them.
  */
 package org.simbrain.custom_sims.simulations.feature_demos.couplings
 
@@ -8,6 +9,7 @@ import org.simbrain.custom_sims.*
 import org.simbrain.network.NetworkComponent
 import org.simbrain.network.core.Neuron
 import org.simbrain.network.core.NeuronCollection
+import org.simbrain.network.core.addCoupling
 import org.simbrain.network.core.addNeuronCollection
 import org.simbrain.util.place
 import org.simbrain.util.point
@@ -44,10 +46,12 @@ val arrayTransforms = newSim("coupling_array_transforms") {
     with(couplingManager) {
         val array = inputArray.getProducer(inputArray::activationArray)
         listOf(MeanOperation(), SumOperation(), MaxOperation(), ElementOperation(2)).zip(summaries)
-            .forEach { (transform, output) -> array via transform couple output.getConsumer(output::activation) }
-        array via NormalizeOperation() couple normalized.getConsumer(normalized::setActivations)
-        input.getProducer(input::activation) via ScaleOperation(2.0) via BroadcastOperation(ARRAY_SIZE) couple
-                broadcast.getConsumer(broadcast::setActivations)
+            .forEach { (transform, output) -> network.addCoupling(array, output.getConsumer(output::activation), transform) }
+        network.addCoupling(array, normalized.getConsumer(normalized::setActivations), NormalizeOperation())
+        network.addCoupling(
+            input.getProducer(input::activation), broadcast.getConsumer(broadcast::setActivations),
+            ScaleOperation(2.0), BroadcastOperation(ARRAY_SIZE)
+        )
     }
 
     workspace.iterateSuspend(1)
@@ -62,7 +66,7 @@ val arrayTransforms = newSim("coupling_array_transforms") {
         [transforms](https://docs.simbrain.net/docs/workspace/transforms.html) convert between an
         array and a single number, so an array can drive one neuron, or one value can drive a whole group.
 
-        Each dashed arrow is one coupling, labeled with its transform.
+        Each arrow is one coupling, labeled with its transforms.
 
         Unlike most simulations, the controls here run one update each time you use them, so you do not need to
         press play to see their effect.
@@ -94,9 +98,8 @@ val arrayTransforms = newSim("coupling_array_transforms") {
         ## Explore further
         - Select a neuron in `Input array`, use the up and down arrow keys to change it, and press `Iterate workspace` (the step button) on the
           toolbar.
-        - Open `View > Open coupling manager...`, double-click the coupling into the mean, and add `Scale` before
-          `Mean`. The editor marks the chain as broken, because `Scale` takes a single number but `Input array`
-          produces an array.
+        - Double-click the `Mean` label, press `Edit transforms...`, and add `Scale` before `Mean`. The editor
+          marks the chain as broken, because `Scale` takes a single number but `Input array` produces an array.
         """.trimIndent(),
         width = 320
     )
@@ -127,6 +130,5 @@ private suspend fun SimulationScope.setUpArrayTransforms(workspace: Workspace) {
         }.awaitLayout().also { controlPanel ->
             place(networkComponent, controlPanel.rightEdgeWithGap(), SIM_WINDOW_GAP, 640, 660)
         }
-        addCouplingArrows(workspace, networkComponent, getNetworkPanel(networkComponent))
     }
 }

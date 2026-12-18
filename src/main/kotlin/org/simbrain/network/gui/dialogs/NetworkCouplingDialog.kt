@@ -68,7 +68,8 @@ class NetworkCouplingDialog(
             add(routePanel(), BorderLayout.CENTER)
             add(statusLabel, BorderLayout.SOUTH)
         }
-        choose(coupling.producer, coupling.consumer)
+        // A coupling restored with a route its ends no longer have starts on the first of each, to be applied by OK
+        runCatching { choose(coupling.producer, coupling.consumer) }.onFailure { routeEdited = true }
         producerBox.addActionListener { endChosen() }
         consumerBox.addActionListener { endChosen() }
         refresh()
@@ -140,9 +141,13 @@ class NetworkCouplingDialog(
     private fun commit() {
         propertyEditor.commitChanges()
         if (!routeEdited) return
-        val before = NetworkCoupling.Route(coupling.producer, coupling.consumer, coupling.transforms)
+        val before = runCatching {
+            NetworkCoupling.Route(coupling.producer, coupling.consumer, coupling.transforms)
+        }.getOrNull()
         val after = NetworkCoupling.Route(producer, consumer, chain)
         coupling.setRoute(after)
+        // A route that could not be resolved can't be gone back to
+        if (before == null) return
         networkPanel.undoManager.addUndoableAction(
             description = "Edit coupling",
             undo = { coupling.setRoute(before) },

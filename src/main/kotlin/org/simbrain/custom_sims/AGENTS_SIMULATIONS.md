@@ -283,6 +283,18 @@ with(couplingManager) {
 }
 ```
 
+A coupling between two objects of the same network is a `NetworkCoupling`, a network model that the network draws as an arrow, updates, and saves. Add one with `network.addCoupling`, which takes the transforms in order after the producer and consumer:
+```kotlin
+with(couplingManager) {
+    network.addCoupling(
+        group.getProducer(group::activationArray),
+        neuron.getConsumer(neuron::addInputValue),
+        MeanOperation()
+    )
+}
+```
+`NetworkCoupling(source, target)` picks the attributes and any transform needed by itself, as `Connect > Connect selected objects with coupling` does.
+
 **Control Panels:**
 ```kotlin
 withGui {

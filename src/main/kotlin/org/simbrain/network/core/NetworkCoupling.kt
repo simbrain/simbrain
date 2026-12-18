@@ -1,0 +1,276 @@
+/**
+ * A coupling between two models of one network, which is a model of that network itself: it is drawn there, saved
+ * with it, and updated by it. On each network update it reads a value from its source, such as a neuron's activation
+ * or a neuron array's activations, runs it through a chain of transforms, and hands the result to its target. It is
+ * the way to connect a group to a single neuron, or a neuron to a group, since a transform can turn many values into
+ * one or one into many.
+ *
+ * It carries values with the machinery of workspace couplings ([Coupling], [Producer], [Consumer] and
+ * [CouplingOperation]) and has nothing else to do with a workspace: workspace couplings join components, and are
+ * updated between component updates.
+ *
+ * The network reads every coupling before any delivers (see [Network.bufferedUpdate]), so what one coupling sends
+ * does not depend on which others were made first. Nothing is learned through a coupling: training treats it as
+ * outside input, and passes no error back through it.
+ */
+package org.simbrain.network.core
+
+import kotlinx.coroutines.CancellationException
+import org.pmw.tinylog.Logger
+import org.simbrain.network.events.NetworkCouplingEvents
+import org.simbrain.workspace.AttributeContainer
+import org.simbrain.workspace.Consumer
+import org.simbrain.workspace.MismatchedAttributesException
+import org.simbrain.workspace.Producer
+import org.simbrain.workspace.attributeTypesMatch
+import org.simbrain.workspace.couplings.ArrayToMatrixOperation
+import org.simbrain.workspace.couplings.AttributeLookup
+import org.simbrain.workspace.couplings.BroadcastOperation
+import org.simbrain.workspace.couplings.Coupling
+import org.simbrain.workspace.couplings.CouplingOperation
+import org.simbrain.workspace.couplings.MatrixToArrayOperation
+import org.simbrain.workspace.couplings.MeanOperation
+import smile.math.matrix.Matrix
+import java.lang.reflect.Type
+
+class NetworkCoupling @XStreamConstructor constructor(
+    val source: NetworkModel,
+    val target: NetworkModel
+) : Connection() {
+
+    override val endpoints: List<NetworkModel> get() = listOf(source, target)
+
+    @Transient
+    override val events: NetworkCouplingEvents = NetworkCouplingEvents()
+
+    /** The name of the method of [source] that the value is read from. */
+    var producerMethod: String
+        private set
+
+    /** The name of the method of [target] that the value is handed to. */
+    var consumerMethod: String
+        private set
+
+    /** The type [consumerMethod] takes, which tells apart methods of [target] that share a name. */
+    var consumerType: String
+        private set
+
+    /** What the value goes through on its way, in order. Replaced as a whole by [setRoute], never edited in place. */
+    var transforms: List<CouplingOperation<*, *>> = emptyList()
+        private set
+
+    /**
+     * The coupling that carries the value, built from the settings above when first needed and again after they
+     * change.
+     */
+    @Transient
+    private var coupling: Coupling? = null
+
+    /** What was read during this update and is still to be delivered. */
+    @Transient
+    private var pending: Coupling.Delivery? = null
+
+    /**
+     * Why the last update could not carry its value, or null if it could. A value of the wrong size is the usual
+     * reason: some targets take what fits and others refuse.
+     */
+    @Transient
+    var failure: String? = null
+        private set(value) {
+            val changed = field != value
+            field = value
+            if (changed) events.failureChanged.fire()
+        }
+
+    @Transient
+    private var stopListening: List<() -> Unit> = emptyList()
+
+    init {
+        require(source !== target) { "A coupling joins two different objects." }
+        val route = defaultRoute(source, target)
+            ?: throw IllegalArgumentException(routeProblem(source, target) ?: "Nothing can be sent that way.")
+        producerMethod = route.producer.method.name
+        consumerMethod = route.consumer.method.name
+        consumerType = route.consumer.type.typeName
+        transforms = route.transforms
+        attach()
+    }
+
+    constructor(source: NetworkModel, target: NetworkModel, template: NetworkCoupling) : this(source, target) {
+        copyFrom(template)
+    }
+
+    /**
+     * Take the settings of [template], whose ends may be other objects of the same kinds as this one's.
+     */
+    fun copyFrom(template: NetworkCoupling) {
+        commonCopyFrom(template)
+        isEnabled = template.isEnabled
+        producerMethod = template.producerMethod
+        consumerMethod = template.consumerMethod
+        consumerType = template.consumerType
+        transforms = template.transforms.map { it.copy() }
+        coupling = null
+        events.routeChanged.fire()
+    }
+
+    /** What the value is read from. */
+    val producer: Producer
+        get() = AttributeLookup.producers(source as AttributeContainer).firstOrNull { it.method.name == producerMethod }
+            ?: throw IllegalStateException("${source.displayName} has nothing called $producerMethod to send.")
+
+    /** What the value is handed to. */
+    val consumer: Consumer
+        get() {
+            val named = AttributeLookup.consumers(target as AttributeContainer).filter { it.method.name == consumerMethod }
+            return named.firstOrNull { it.type.typeName == consumerType } ?: named.firstOrNull()
+                ?: throw IllegalStateException("${target.displayName} has nothing called $consumerMethod to receive with.")
+        }
+
+    /**
+     * Change what is sent, where it goes, and what it goes through. The producer must be one of [source] and the
+     * consumer one of [target].
+     *
+     * @throws MismatchedAttributesException if the types do not follow from the producer through the transforms to
+     * the consumer. Nothing is changed then
+     */
+    fun setRoute(producer: Producer, consumer: Consumer, transforms: List<CouplingOperation<*, *>>) {
+        require(producer.baseObject === source) { "$producer is not sent by ${source.displayName}." }
+        require(consumer.baseObject === target) { "$consumer is not received by ${target.displayName}." }
+        val replacement = Coupling.create(producer, consumer, transforms.map { it.copy() })
+        producerMethod = producer.method.name
+        consumerMethod = consumer.method.name
+        consumerType = consumer.type.typeName
+        this.transforms = replacement.transforms
+        coupling = replacement
+        failure = null
+        events.routeChanged.fire()
+    }
+
+    /** What is sent and where, as in "Neuron_1:Activation → Mean → Neuron_2:Add activation". */
+    val description: String
+        get() = runCatching { carrier().description }.getOrElse { "${source.displayName} → ${target.displayName}" }
+
+    private fun carrier(): Coupling = coupling ?: Coupling.create(producer, consumer, transforms).also { coupling = it }
+
+    /**
+     * First half of an update: read the value and run it through the transforms. The network calls this on all of its
+     * couplings before it calls [deliver] on any.
+     */
+    suspend fun read() {
+        pending = null
+        if (!isEnabled) return
+        guarded {
+            pending = carrier().read()?.let { delivery ->
+                // What was read is kept until every coupling has read, so it must not be an array that another
+                // coupling's delivery can change in the meantime
+                when (val value = delivery.value) {
+                    is DoubleArray -> Coupling.Delivery(value.copyOf())
+                    is Matrix -> Coupling.Delivery(value.clone())
+                    else -> delivery
+                }
+            }
+        }
+    }
+
+    /**
+     * Second half of an update: hand over what [read] read.
+     */
+    suspend fun deliver() {
+        val delivery = pending ?: return
+        pending = null
+        guarded { carrier().deliver(delivery) }
+    }
+
+    /**
+     * Runs one half of an update. A coupling that can't carry its value says so in [failure] and is logged once, and
+     * the network update goes on.
+     */
+    private suspend fun guarded(step: suspend () -> Unit) {
+        try {
+            step()
+            failure = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val cause = e.cause ?: e
+            val reason = cause.message ?: cause.javaClass.simpleName
+            if (failure == null) Logger.error(e, "Coupling $displayName could not carry its value: $reason")
+            failure = reason
+        }
+    }
+
+    /**
+     * A coupling has no place of its own in what it joins, so it watches for either end being deleted and goes with
+     * it. [Network.deleteModels] reports a coupling deleted this way among what it deleted, so that undo brings it
+     * back.
+     */
+    override fun attach() {
+        detach()
+        stopListening = endpoints.map { end -> end.events.deleted.on { delete() } }
+    }
+
+    override fun detach() {
+        stopListening.forEach { it() }
+        stopListening = emptyList()
+    }
+
+    override fun toString(): String = "$displayName: $description"
+
+    /**
+     * A way to send from one object to another.
+     */
+    class Route(val producer: Producer, val consumer: Consumer, val transforms: List<CouplingOperation<*, *>>)
+
+    companion object {
+
+        /**
+         * The way a new coupling from [source] to [target] sends, or null if there is none: the producer and consumer
+         * that the two objects prefer, as a workspace coupling between them would use, joined directly where their
+         * types match and otherwise through the one transform that makes them match. Many values go to one as their
+         * mean, and one goes to many by being repeated.
+         */
+        fun defaultRoute(source: NetworkModel, target: NetworkModel): Route? {
+            if (source !is AttributeContainer || target !is AttributeContainer) return null
+            val consumers = AttributeLookup.consumers(target)
+            return AttributeLookup.producers(source)
+                .flatMap { producer ->
+                    consumers.mapNotNull { consumer ->
+                        bridge(producer.type, consumer.type, target)?.let { Route(producer, consumer, it) }
+                    }
+                }
+                // Text is a last resort, and of two routes equally preferred the direct one wins
+                .minWithOrNull(compareBy<Route>(
+                    { it.producer.priority + it.consumer.priority + if (it.producer.type == String::class.java) 1 else 0 },
+                    { it.transforms.size }
+                ))
+        }
+
+        /** Why nothing can be sent from [source] to [target], or null if something can. */
+        fun routeProblem(source: NetworkModel, target: NetworkModel): String? = when {
+            source === target -> "a coupling joins two different objects"
+            source !is AttributeContainer -> "${source.displayName} has nothing to send"
+            target !is AttributeContainer -> "${target.displayName} can't receive anything"
+            defaultRoute(source, target) == null ->
+                "nothing ${source.displayName} sends can be received by ${target.displayName}"
+            else -> null
+        }
+
+        /**
+         * The transforms that turn a value of type [from] into one of type [to]: none if they match, one if a single
+         * transform does it, and null if there is no such transform.
+         */
+        private fun bridge(from: Type, to: Type, target: AttributeContainer): List<CouplingOperation<*, *>>? {
+            fun Type.isA(type: Class<*>) = attributeTypesMatch(this, type)
+            return when {
+                attributeTypesMatch(from, to) -> emptyList()
+                from.isA(DoubleArray::class.java) && to.isA(Double::class.java) -> listOf(MeanOperation())
+                from.isA(Double::class.java) && to.isA(DoubleArray::class.java) ->
+                    listOf(BroadcastOperation(AttributeLookup.arraySize(target) ?: 1))
+                from.isA(Matrix::class.java) && to.isA(DoubleArray::class.java) -> listOf(MatrixToArrayOperation())
+                from.isA(DoubleArray::class.java) && to.isA(Matrix::class.java) -> listOf(ArrayToMatrixOperation())
+                else -> null
+            }
+        }
+    }
+}

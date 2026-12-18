@@ -204,7 +204,8 @@ class Network: CoroutineScope, EditableObject {
      * neurons and sub-networks get updated - smaller priority value elements will be updated before larger priority
      * value elements.
      */
-    fun updateModelsByPriority() {
+    suspend fun updateModelsByPriority() {
+        updateCouplings(networkModels.updatePlan.couplings)
         networkModels.allInPriorityOrder.forEach {
             it.accumulateInputs()
             it.update()
@@ -227,11 +228,23 @@ class Network: CoroutineScope, EditableObject {
     suspend fun bufferedUpdate() {
         val plan = networkModels.updatePlan
         val parallel = parallelUpdate ?: NetworkPreferences.parallelUpdate
+        updateCouplings(plan.couplings)
         plan.neuronChunks.forEachInParallel(parallel) { it.accumulateInputs() }
         plan.otherModels.forEach { it.accumulateInputs() }
         plan.neuronUpdateChunks.forEachInParallel(parallel) { it.update() }
         plan.otherModels.forEach { it.update() }
         plan.learningSynapseChunks.forEachInParallel(parallel) { it.update() }
+    }
+
+    /**
+     * Carry a value over each coupling. Every coupling reads before any delivers, so that what one sends does not
+     * depend on what another has already delivered, and so not on the order they were made in. This comes first in an
+     * update, which puts what is delivered among the inputs that the update then uses.
+     */
+    private suspend fun updateCouplings(couplings: List<NetworkCoupling>) {
+        if (couplings.isEmpty()) return
+        couplings.forEach { it.read() }
+        couplings.forEach { it.deliver() }
     }
 
     /**
@@ -447,6 +460,10 @@ class Network: CoroutineScope, EditableObject {
             } == true
         }
 
+        // A coupling goes when either of its ends does, without the end knowing of it, so the ones that went are
+        // found by looking at which are left
+        val couplingsBefore = getModels<NetworkCoupling>().toList()
+
         return buildList {
 
             suspend fun deleteModel(childToParentMap: MutableMap<NetworkModel, NetworkModel>, model: NetworkModel) {
@@ -481,6 +498,9 @@ class Network: CoroutineScope, EditableObject {
                 }
                 deleteModel(childToParentMap, it)
             }
+
+            val couplingsLeft = getModels<NetworkCoupling>().toSet()
+            couplingsBefore.forEach { if (it !in couplingsLeft && it !in this) add(it) }
         }
     }
 

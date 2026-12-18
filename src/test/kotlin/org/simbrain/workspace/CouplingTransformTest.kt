@@ -355,15 +355,15 @@ class CouplingTransformTest {
     fun `target array size is inferred from the consumer container's producers`() {
         val container = TransformTestContainer()
         val consumer = with(couplingManager) { container.getConsumer("consumeScalar") }
-        assertEquals(3, inferTargetArraySize(workspace, consumer))
+        assertEquals(3, inferTargetArraySize(consumer))
 
         val matrixContainer = MatrixTestContainer()
         val matrixConsumer = with(couplingManager) { matrixContainer.getConsumer("consumeMatrix") }
-        assertEquals(3, inferTargetArraySize(workspace, matrixConsumer))
+        assertEquals(3, inferTargetArraySize(matrixConsumer))
 
         val ambiguous = AmbiguousSizeContainer()
         val ambiguousConsumer = with(couplingManager) { ambiguous.getConsumer("consumeArray") }
-        assertEquals(null, inferTargetArraySize(workspace, ambiguousConsumer))
+        assertEquals(null, inferTargetArraySize(ambiguousConsumer))
     }
 
     @Test

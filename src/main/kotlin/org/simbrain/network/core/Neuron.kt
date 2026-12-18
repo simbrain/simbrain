@@ -331,6 +331,7 @@ class Neuron : LocatableModel, EditableObject, AttributeContainer {
             isSpike = false
         }
         if (clamped) {
+            input = 0.0
             return
         }
         updateRule.apply(this, dataHolder)

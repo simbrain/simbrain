@@ -70,6 +70,7 @@ class TensorLayerTest {
         with(net) { tensorLayer.update() }
 
         assertEquals(42.0, tensorLayer.activations[0]) // Unchanged
+        assertEquals(0.0, tensorLayer.inputs[0]) // Not kept for when it is unclamped
     }
 
     @Test

@@ -311,7 +311,10 @@ class TensorLayer(val shape: TensorShape) : LocatableModel(), EditableObject, At
 
     context(Network)
     override fun update() {
-        if (isClamped) return
+        if (isClamped) {
+            inputs.fill(0.0)
+            return
+        }
         // Read the delegated properties once rather than per element
         val activations = activations
         val biases = biases

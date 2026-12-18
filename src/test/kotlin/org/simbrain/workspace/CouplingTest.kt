@@ -198,6 +198,20 @@ class CouplingTest {
     }
 
     @Test
+    fun `default consumer follows whether each neuron is clamped, whichever was looked up first`() {
+        val source = Neuron()
+        val clamped = Neuron().apply { this.clamped = true }
+        val unclamped = Neuron()
+        network.addNetworkModelsAsync(source, clamped, unclamped)
+        with(couplingManager) {
+            assertEquals("setActivation", (source couple clamped).consumer.method.name)
+            assertEquals("addInputValue", (source couple unclamped).consumer.method.name)
+            clamped.clamped = false
+            assertEquals("addInputValue", (source couple clamped).consumer.method.name)
+        }
+    }
+
+    @Test
     fun `test many to one`() {
         val neuron1 = Neuron()
         val neuron2 = Neuron()

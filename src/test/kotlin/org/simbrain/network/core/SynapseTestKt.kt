@@ -1,6 +1,8 @@
 package org.simbrain.network.core
 
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
 
 class SynapseTestKt {
@@ -13,6 +15,19 @@ class SynapseTestKt {
         List(2) { Synapse(n1, n2).also { network.addNetworkModelAsync(it) } }
         assertEquals(1, n1.fanOut.size)
         assertEquals(1, n2.fanIn.size)
+    }
+
+    @Test
+    fun `deleting a synapse the network turned down leaves the one between its neurons hooked`() = runBlocking {
+        val network = Network()
+        val (source, target) = List(2) { Neuron().also { network.addNetworkModel(it) } }
+        val kept = Synapse(source, target).also { network.addNetworkModel(it) }
+        val turnedDown = Synapse(source, target)
+
+        turnedDown.delete()
+
+        assertSame(kept, source.fanOut[target])
+        assertEquals(listOf(kept), target.fanIn.toList())
     }
 
     @Test

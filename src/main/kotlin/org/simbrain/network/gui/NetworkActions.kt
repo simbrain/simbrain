@@ -22,7 +22,6 @@ import org.simbrain.network.subnetworks.ConvolutionalNeuralNetwork
 import org.simbrain.network.subnetworks.Subnetwork
 import org.simbrain.network.trainers.SupervisedModel
 import org.simbrain.network.trainers.computeOrderedUpdatePath
-import org.simbrain.network.updaterules.interfaces.MembranePotentialProvider
 import org.simbrain.network.util.Alignment
 import org.simbrain.util.*
 import org.simbrain.util.decayfunctions.DecayFunction
@@ -47,20 +46,25 @@ class NetworkActions(val networkPanel: NetworkPanel) {
 
     /**
      * Computes an action's enablement with [updateAction] now, then again whenever the selection or the source
-     * selection changes and, with [onModelAdded], after models are added. The network outlives the panel, so the
-     * model subscription ends with the panel's view scope.
+     * selection changes and, with [onModelAdded], after models are added, and with [onModelRemoved], after they are
+     * removed. The network outlives the panel, so the model subscriptions end with the panel's view scope.
      *
      * Enablement is recomputed on the EDT so recomputes run in event order; on a pool, a slow recompute
      * from an earlier selection event could overwrite a later correct one and leave the action disabled.
      * Model additions only post a rate-limited recompute: modelAdded is awaited per model, so an EDT
      * handler would make bulk adds (paste, undo of a delete) wait on the EDT once per model.
      */
-    private fun recomputeEnablementOnChanges(onModelAdded: Boolean = false, updateAction: () -> Unit) {
+    private fun recomputeEnablementOnChanges(
+        onModelAdded: Boolean = false,
+        onModelRemoved: Boolean = false,
+        updateAction: () -> Unit
+    ) {
         updateAction()
-        if (onModelAdded) {
+        if (onModelAdded || onModelRemoved) {
             val limited = networkPanel.viewScope.uiRefresh(HIGH_RATE_GUI_REFRESH_INTERVAL_MS, updateAction)
-            networkPanel.network.events.modelAdded.on(Dispatchers.Unconfined) { limited.request() }
-                .cancelWith(networkPanel.viewScope)
+            val events = networkPanel.network.events
+            listOfNotNull(events.modelAdded.takeIf { onModelAdded }, events.modelRemoved.takeIf { onModelRemoved })
+                .forEach { it.on(Dispatchers.Unconfined) { limited.request() }.cancelWith(networkPanel.viewScope) }
         }
         networkPanel.selectionManager.events.selection.on(Dispatchers.Swing) { _, _ -> updateAction() }
         networkPanel.selectionManager.events.sourceSelection.on(Dispatchers.Swing) { _, _ -> updateAction() }
@@ -725,112 +729,90 @@ class NetworkActions(val networkPanel: NetworkPanel) {
         }
     }
 
-    fun canConnectSelectedModels(): Pair<Boolean, String> {
-        val reasons = mutableListOf<String>()
-        val sourceNeurons = networkPanel.selectionManager.filterSelectedSourceModels<Neuron>()
-        val targetNeurons = networkPanel.selectionManager.filterSelectedModels<Neuron>()
-        val sourceLayers = networkPanel.selectionManager.filterSelectedSourceModels<Layer>()
-        val targetLayers = networkPanel.selectionManager.filterSelectedModels<Layer>()
-        val sourceTensors = networkPanel.selectionManager.filterSelectedSourceModels<TensorLayer>()
-        val targetTensors = networkPanel.selectionManager.filterSelectedModels<TensorLayer>()
-
-        val hasValidNeuronConnection = sourceNeurons.isNotEmpty() && targetNeurons.isNotEmpty()
-        val hasValidLayerConnection = sourceLayers.isNotEmpty() && targetLayers.isNotEmpty()
-
-        if (!hasValidNeuronConnection && !hasValidLayerConnection) {
-            reasons.add("No valid source and target selections")
+    /**
+     * An action that connects what is selected. While it can't, it is disabled and its tooltip says why. That can
+     * change with the selection staying as it is, when a connection between what is selected is made or removed.
+     *
+     * @param problem why what is selected can't be connected, or null if it can
+     */
+    private fun createConnectAction(
+        name: String,
+        description: String,
+        problem: () -> String?,
+        connect: suspend () -> Unit
+    ) = networkPanel.createAction(name = name, description = description) {
+        if (problem() == null) connect()
+    }.also { action ->
+        recomputeEnablementOnChanges(onModelAdded = true, onModelRemoved = true) {
+            val reason = problem()
+            action.isEnabled = reason == null
+            action.putValue(SHORT_DESCRIPTION, description + if (reason != null) " (Disabled: $reason)" else "")
         }
-
-        if (sourceTensors.isNotEmpty() || targetTensors.isNotEmpty()) {
-            reasons.add("Tensor layers require special connectors (use CNN creation dialog)")
-        }
-
-        return reasons.isEmpty() to reasons.joinToString(", ")
     }
 
-    val connectSelectedModels = networkPanel.createAction(
-        name = "Connect selected objects...",
-        description = "Creates synapse, weight matrix, etc. between selected source and target entities",
-    ) {
-        connectSelectedModelsDefault()
-    }.also {
-        fun updateAction() {
-            val (canConnect, reason) = canConnectSelectedModels()
-            it.isEnabled = canConnect
-            it.putValue(
-                SHORT_DESCRIPTION,
-                "Create appropriate connection between selected source and target entities"
-                        + if (!canConnect) " (Disabled: $reason)" else ""
-            )
-        }
+    private fun ConnectionKind<*>.problemWithSelection() =
+        problem(networkPanel.selectionManager.sourceModels, networkPanel.selectionManager.selectedModels)
 
-        recomputeEnablementOnChanges { updateAction() }
+    val connectSelectedModels = createConnectAction(
+        name = "Connect selected objects",
+        description = "Create a weight matrix between source and selected groups or arrays, or else synapses (2)",
+        problem = {
+            val sources = networkPanel.selectionManager.sourceModels
+            val targets = networkPanel.selectionManager.selectedModels
+            val kind = defaultConnections.firstOrNull { it.joins(sources, targets) }
+            when {
+                kind != null -> kind.problem(sources, targets)
+                (sources + targets).any { it is TensorLayer } ->
+                    "tensor layers are connected when a layer is added to them, from their context menu"
+                else -> "select a source and a target that can be connected"
+            }
+        },
+        connect = { networkPanel.connectSelectedModelsDefault() }
+    )
+
+    /**
+     * The two neurons a gap junction would join: the two that are selected or, as other connections are made, the
+     * source neuron and the selected one. Null if neither is what is selected.
+     */
+    private fun gapJunctionEnds(): Pair<Neuron, Neuron>? {
+        val selected = networkPanel.selectionManager.filterSelectedModels<Neuron>()
+        val sources = networkPanel.selectionManager.filterSelectedSourceModels<Neuron>()
+        return when {
+            selected.size == 2 -> selected[0] to selected[1]
+            selected.size == 1 && sources.size == 1 -> sources[0] to selected[0]
+            else -> null
+        }
     }
 
-    val connectWithGapJunction = networkPanel.createAction(
+    val connectWithGapJunction = createConnectAction(
         name = "Connect selected neurons with gap junction",
-        description = "Create a bidirectional electrical coupling between two selected neurons",
-    ) {
-        val neurons = selectionManager.filterSelectedModels<Neuron>()
-        if (neurons.size != 2) return@createAction
-        if (neurons.any { neuron -> neuron.updateRule !is MembranePotentialProvider }) return@createAction
-        if (neurons[0].gapJunctions.any { junction -> junction.connects(neurons[0], neurons[1]) }) return@createAction
-        val junction = GapJunction(neurons[0], neurons[1])
-        if (network.addNetworkModelAsync(junction) == null) return@createAction
-        undoManager.addUndoableAction(
-            description = "Add gap junction",
-            undo = { junction.delete() },
-            redo = {
-                junction.afterRestore()
-                network.addNetworkModelAsync(junction, useAutoAssignedId = false)
+        description = "Create a bidirectional electrical coupling between two selected neurons, or a source neuron " +
+            "and a selected one (4)",
+        problem = {
+            val ends = gapJunctionEnds()
+            if (ends == null) "select two neurons, or a source neuron and one other"
+            else gapJunctionConnection.problem(listOf(ends.first), listOf(ends.second))
+        },
+        connect = {
+            gapJunctionEnds()?.let { (neuron1, neuron2) ->
+                networkPanel.makeAndAddWithUndo("Add gap junction") { listOf(GapJunction(neuron1, neuron2)) }
             }
-        )
-    }.also {
-        fun updateAction() {
-            val neurons = networkPanel.selectionManager.filterSelectedModels<Neuron>()
-            val reason = when {
-                neurons.size != 2 -> "select exactly two neurons"
-                neurons.any { neuron -> neuron.updateRule !is MembranePotentialProvider } ->
-                    "both neuron update rules must expose a membrane potential"
-                neurons[0].gapJunctions.any { junction -> junction.connects(neurons[0], neurons[1]) } ->
-                    "a gap junction already connects these neurons"
-                else -> null
-            }
-            it.isEnabled = reason == null
-            it.putValue(
-                SHORT_DESCRIPTION,
-                "Connect two selected neurons with a gap junction" +
-                    if (reason != null) " (Disabled: $reason)" else ""
-            )
         }
+    )
 
-        recomputeEnablementOnChanges { updateAction() }
-    }
-
-    val connectWithWeightMatrix = networkPanel.createAction(
+    val connectWithWeightMatrix = createConnectAction(
         name = "Connect selected objects with weight matrix",
-    ) {
-        // This will automatically connect arrays (which is all this action should be called for) with weight matrices
-        connectSelectedModelsDefault()
-    }.also {
-        fun updateAction() {
-            val (canConnect, reason) = canConnectSelectedModels()
-            it.isEnabled = canConnect
-            it.putValue(
-                SHORT_DESCRIPTION,
-                "Connect selected objects with weight matrix"
-                        + if (!canConnect) " (Disabled: $reason)" else ""
-            )
-        }
+        description = "Create a weight matrix from each source neuron group or array to each selected one",
+        problem = { weightMatrixConnection.problemWithSelection() },
+        connect = { networkPanel.connectLayers() }
+    )
 
-        recomputeEnablementOnChanges { updateAction() }
-    }
-
-    val connectWithSynapseGroup = networkPanel.createAction(
+    val connectWithSynapseGroup = createConnectAction(
         name = "Connect selected neuron groups with synapse group",
-    ) {
-        selectionManager.connectNeuronCollections()
-    }
+        description = "Create a synapse group from each source neuron group to each selected one (3)",
+        problem = { synapseGroupConnection.problemWithSelection() },
+        connect = { networkPanel.connectNeuronCollections() }
+    )
 
     val clipboardActions
         get() = listOf(cutAction, copyAction, pasteAction, duplicateAction)
@@ -910,21 +892,19 @@ class NetworkActions(val networkPanel: NetworkPanel) {
         ) {
             ConnectionStrategyPanel(strategy).displayInDialog {
                 commitChanges()
-                val synapses = connectionStrategy.connectNeurons(
-                    selectionManager.filterSelectedSourceModels<Neuron>(),
-                    selectionManager.filterSelectedModels<Neuron>()
-                )
-                synapses.addToNetworkAsync(network)
-                // Select synapses after creating them so it is easy to edit the new synapses
-                // When using key commands we don't do this, to facilitae quick creation using the "1-2 trick"
-                networkPanel.selectionManager.clear()
-                networkPanel.selectionManager.clearAllSource()
-                network.selectModels(synapses)
-                undoManager.addUndoableAction(
-                    description = "Connect using ${connectionStrategy.name}",
-                    undo = { synapses.forEach { it.delete() } },
-                    redo = { synapses.addToNetwork(network, usePlacementManager = false, useAutoAssignId = false) }
-                )
+                networkPanel.launch {
+                    val synapses = networkPanel.makeAndAddWithUndo("Connect using ${connectionStrategy.name}") {
+                        connectionStrategy.connectNeurons(
+                            selectionManager.filterSelectedSourceModels<Neuron>(),
+                            selectionManager.filterSelectedModels<Neuron>()
+                        )
+                    }
+                    // Select synapses after creating them so it is easy to edit the new synapses
+                    // When using key commands we don't do this, to facilitae quick creation using the "1-2 trick"
+                    networkPanel.selectionManager.clear()
+                    networkPanel.selectionManager.clearAllSource()
+                    network.selectModels(synapses)
+                }
             }
         }
     }

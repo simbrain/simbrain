@@ -38,7 +38,7 @@ object Clipboard {
     fun wouldCopy(objects: List<NetworkModel>) = objects.any { it !is InfoText && canCopy(it) && !it.isConnection }
 
     private val NetworkModel.isConnection
-        get() = this is Synapse || this is GapJunction || this is WeightMatrix || this is SynapseGroup
+        get() = this is Connection || this is WeightMatrix || this is SynapseGroup
 
     /** The model types [paste]'s `createCopies` knows how to copy. */
     fun canCopy(model: NetworkModel): Boolean = when (model) {

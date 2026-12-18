@@ -92,13 +92,12 @@ class CouplingCache(val couplingManager: CouplingManager) {
         }
 
         val customPriorityMethod = javaClass.findMethod(annotation.customPriorityMethod)
-        val priority = customPriorityMethod?.invoke(this) as? Int ?: annotation.priority
 
         fun (attributeContainer: AttributeContainer) = Producer(
                 attributeContainer,
                 method,
                 description = annotation.description,
-                priority = priority,
+                priority = customPriorityMethod?.invoke(attributeContainer) as? Int ?: annotation.priority,
                 customDescriptionMethod = customDescription,
                 arrayComponentsMethod = arrayComponentsMethod
         )
@@ -123,13 +122,12 @@ class CouplingCache(val couplingManager: CouplingManager) {
         val customDescription = javaClass.findMethod(annotation.customDescriptionMethod)
 
         val customPriorityMethod = javaClass.findMethod(annotation.customPriorityMethod)
-        val priority = customPriorityMethod?.invoke(this) as? Int ?: annotation.priority
 
         fun (attributeContainer: AttributeContainer) = Consumer(
                 attributeContainer,
                 method,
                 description = annotation.description,
-                priority = priority,
+                priority = customPriorityMethod?.invoke(attributeContainer) as? Int ?: annotation.priority,
                 customDescriptionMethod = customDescription
         )
     }(this)

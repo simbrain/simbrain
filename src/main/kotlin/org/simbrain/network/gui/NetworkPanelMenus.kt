@@ -110,6 +110,7 @@ val NetworkPanel.connectMenu
             add(setSourceNeurons)
             add(clearSourceNeurons)
             addSeparator()
+            add(connectSelectedModels)
             add(connectionMenu)
             addSeparator()
             // TODO: Sync this with "2" and "3" ways of connecting both neuron groups and free neurons

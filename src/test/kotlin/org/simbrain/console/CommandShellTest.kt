@@ -1588,6 +1588,47 @@ class CommandShellTest {
     }
 
     @Test
+    fun `connect joins a collection and an array with a weight matrix`() {
+        val shell = shellWithNetwork()
+        shell.run("add collection numNeurons=3 label=a")
+        shell.run("add array numNodes=5 in=net1")
+        assertEquals("Added WeightMatrix_1.", shell.run("connect net1/a net1/NeuronArray_1"))
+    }
+
+    @Test
+    fun `connect leaves layers that are already connected alone`() {
+        val shell = shellWithNetwork()
+        repeat(2) { shell.run("add array numNodes=5 in=net1") }
+        shell.run("connect net1/NeuronArray_1 net1/NeuronArray_2")
+        assertEquals("Added 0 weight matrices.", shell.run("connect net1/NeuronArray_1 net1/NeuronArray_2"))
+        assertEquals(1, shell.network().getModels<WeightMatrix>().size)
+
+        shell.run("add collection numNeurons=2 label=a")
+        shell.run("add collection numNeurons=3 label=b")
+        shell.run("connect net1/a net1/b")
+        assertEquals(
+            "Added nothing: net1/a and net1/b are already connected by a synapse group.",
+            shell.run("connect net1/a net1/b")
+        )
+    }
+
+    @Test
+    fun `a connect that fails on a setting leaves nothing behind, so that it can be tried again`() {
+        val shell = shellWithNetwork()
+        repeat(2) { shell.run("add array numNodes=5 in=net1") }
+        assertTrue(shell.run("connect net1/NeuronArray_1 net1/NeuronArray_2 nope=1").startsWith("WeightMatrix has no property nope"))
+        assertEquals("Added WeightMatrix_1.", shell.run("connect net1/NeuronArray_1 net1/NeuronArray_2"))
+
+        shell.run("add collection numNeurons=2 label=a")
+        shell.run("add collection numNeurons=3 label=b")
+        assertTrue(shell.run("connect net1/a net1/b nope=1").startsWith("Synapse has no property nope"))
+        assertEquals("Added SynapseGroup_1 with 6 synapse(s).", shell.run("connect net1/a net1/b"))
+
+        assertTrue(shell.run("connect net1/Neuron_2 net1/Neuron_1 nope=1").startsWith("Synapse has no property nope"))
+        assertEquals("Added 1 synapse(s).", shell.run("connect net1/Neuron_2 net1/Neuron_1"))
+    }
+
+    @Test
     fun `help groups commands`() {
         val listing = shellWithNetwork().run("help")
         assertTrue(listing.startsWith("Add\n  add"), listing)

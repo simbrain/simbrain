@@ -64,7 +64,7 @@ class KuramotoRule : NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>(), Diffe
     override var lowerBound: Double = DEFAULT_LOWER_BOUND
 
     /** The coupling term: the mean over incoming synapses of strength times the sine of the phase difference. */
-    context(Network)
+    context(network: Network)
     override fun synapticInput(neuron: Neuron, data: EmptyScalarData, psrSum: Double): Double {
         var sum = 0.0
         for (s in neuron.fanIn) {
@@ -75,11 +75,11 @@ class KuramotoRule : NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>(), Diffe
         return sum / N
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: EmptyScalarData) {
         val theta_dot = slope + neuron.input
 
-        var theta = neuron.activation + (timeStep * theta_dot)
+        var theta = neuron.activation + (network.timeStep * theta_dot)
         theta = theta % (2 * Math.PI)
 
         // if (addNoise) {

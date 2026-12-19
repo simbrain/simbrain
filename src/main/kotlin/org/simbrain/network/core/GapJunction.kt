@@ -124,7 +124,7 @@ class GapJunction @XStreamConstructor constructor(
         return conductance * (otherRule.membranePotential(other) - targetRule.membranePotential(target))
     }
 
-    context(Network)
+    context(network: Network)
     override fun shouldAdd(): Boolean {
         // Registration state is not checked because undo re-adds the model before afterRestore
         // re-registers it with the endpoints; only self-junctions and duplicate pairs are rejected.

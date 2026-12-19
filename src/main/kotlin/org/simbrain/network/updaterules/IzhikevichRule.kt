@@ -99,7 +99,7 @@ class IzhikevichRule : SpikingNeuronUpdateRule<IzhikevichScalarData, IzhikevichM
         return IzhikevichMatrixData(size)
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: IzhikevichScalarData) {
         val activation = neuron.activation
         var inputs = neuron.input
@@ -107,13 +107,13 @@ class IzhikevichRule : SpikingNeuronUpdateRule<IzhikevichScalarData, IzhikevichM
             inputs += noiseGenerator.sampleDouble()
         }
         inputs += backgroundCurrent
-        val (newActivation, spiked, newRecovery) = izhikevichRule(timeStep, inputs, activation, data.recovery)
+        val (newActivation, spiked, newRecovery) = izhikevichRule(network.timeStep, inputs, activation, data.recovery)
         neuron.activation = newActivation
         neuron.isSpike = spiked
         data.recovery = newRecovery
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(layer: Layer, dataHolder: IzhikevichMatrixData) {
         if (layer is NeuronArray) {
             val inputs = layer.inputs
@@ -130,7 +130,7 @@ class IzhikevichRule : SpikingNeuronUpdateRule<IzhikevichScalarData, IzhikevichM
             val activations = DoubleArray(layer.size)
             val spikes = BooleanArray(layer.size)
             for (i in 0 until layer.size) {
-                val state = izhikevichRule(timeStep, inputs[i, 0], oldActivations[i, 0], recoveryMatrix[i, 0])
+                val state = izhikevichRule(network.timeStep, inputs[i, 0], oldActivations[i, 0], recoveryMatrix[i, 0])
                 activations[i] = state.activation
                 spikes[i] = state.isSpiked
                 recoveryMatrix[i, 0] = state.recovery

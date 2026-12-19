@@ -11,7 +11,7 @@ import org.simbrain.network.util.ScalarDataHolder
  */
 class NonResponder : SpikeResponder() {
 
-    context(Network)
+    context(network: Network)
     override fun apply(synapse: Synapse, responderData: ScalarDataHolder) {
         // No implementation. The responder is bypassed.
     }

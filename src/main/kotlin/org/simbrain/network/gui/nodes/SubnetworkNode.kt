@@ -130,7 +130,7 @@ open class SubnetworkNode(networkPanel: NetworkPanel, val subnetwork: Subnetwork
     /**
      * @param patternActions network-specific actions added just above "Add current pattern to training data"
      */
-    context(NetworkPanel)
+    context(networkPanel: NetworkPanel)
     protected fun JPopupMenu.applyUnsupervisedActions(
         net: UnsupervisedNetwork,
         patternActions: JPopupMenu.() -> Unit = {}
@@ -146,7 +146,7 @@ open class SubnetworkNode(networkPanel: NetworkPanel, val subnetwork: Subnetwork
                 net.trainOnCurrentPattern()
             }.display()
         })
-        add(with(networkPanel.network) { net.createTrainOnPatternAction() })
+        add(with(this@SubnetworkNode.networkPanel.network) { net.createTrainOnPatternAction() })
         add(net.createTrainOnceOnPatternAction())
     }
 

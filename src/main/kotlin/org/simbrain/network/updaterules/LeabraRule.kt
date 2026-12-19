@@ -68,7 +68,7 @@ class LeabraRule : NeuronUpdateRule<EmptyScalarData, LeabraMatrixData>() {
     @UserParameter(label = "Feedback time constant", description = "Integration time constant, in cycles, for feedback inhibition.", minimumValue = 1.0, order = 50, tab = "Inhibition")
     var feedbackTau = 1.4
 
-    context(Network)
+    context(network: Network)
     override fun apply(layer: Layer, dataHolder: LeabraMatrixData) {
         val geRaw = layer.inputs
         val acts = layer.activations
@@ -109,7 +109,7 @@ class LeabraRule : NeuronUpdateRule<EmptyScalarData, LeabraMatrixData>() {
         layer.activations.fill(0.0)
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: EmptyScalarData) {
         throw UnsupportedOperationException("LeabraRule uses layer-level inhibition and only supports neuron arrays")
     }

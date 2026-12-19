@@ -17,12 +17,12 @@ import kotlin.math.*
  */
 open class GELU : NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>(), DifferentiableUpdateRule, BatchActivation {
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: EmptyScalarData) {
         neuron.activation = gelu(neuron.input)
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(layer: Layer, dataHolder: EmptyMatrixData) {
         layer.activations.copyFrom(layer.inputs.applyFunction(::gelu))
     }

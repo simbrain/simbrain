@@ -198,7 +198,7 @@ private class DenseLayerSnapshot(
         biasGrads.fill(0.0)
     }
 
-    context(Network)
+    context(network: Network)
     fun applyUpdateRule() {
         for (i in ruleInput.indices) {
             evalLayer.inputs[i, 0] = ruleInput[i]

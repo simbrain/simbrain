@@ -21,7 +21,7 @@ import javax.swing.*
 /**
  * Classifier training dialog.
  */
-context(NetworkPanel)
+context(networkPanel: NetworkPanel)
 fun ClassifierNetwork.getTrainingDialog(): StandardDialog {
     return StandardDialog().apply {
 
@@ -52,7 +52,7 @@ fun ClassifierNetwork.getTrainingDialog(): StandardDialog {
             },
             applyAction = {
                 withContext(Dispatchers.Default) {
-                    with(network) {
+                    with(networkPanel.network) {
                         inputDataFrame.getRow<Double>(it).let { activations ->
                             inputNeuronGroup.setActivations(activations.toDoubleArray())
                             update()

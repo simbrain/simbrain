@@ -249,7 +249,7 @@ open class AdExIFRule : SpikingNeuronUpdateRule<AdexData, AdexMatrixData>(), Noi
      */
     var refractoryPeriod = 1.0
 
-    context(Network)
+    context(network: Network)
     override fun apply(layer: Layer, dataHolder: AdexMatrixData) {
         if (layer is NeuronArray) {
             for (i in 0 until layer.size) {
@@ -261,8 +261,8 @@ open class AdExIFRule : SpikingNeuronUpdateRule<AdexData, AdexMatrixData>(), Noi
                     excitInputs[i],
                     inhibInputs[i],
                     dataHolder.lastSpikeTimes[i],
-                    time,
-                    timeStep
+                    network.time,
+                    network.timeStep
                 )
                 dataHolder.setHasSpiked(i, spiked)
                 layer.activations.set(i, 0, v)
@@ -275,11 +275,11 @@ open class AdExIFRule : SpikingNeuronUpdateRule<AdexData, AdexMatrixData>(), Noi
         return AdexMatrixData(size)
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: AdexData) {
         val (spiked, v, w) = adExRule(
             neuron.activation, data.w, neuron.excitatoryInputs, neuron.inhibitoryInputs,
-            neuron.lastSpikeTime, time, timeStep
+            neuron.lastSpikeTime, network.time, network.timeStep
         )
         neuron.isSpike = spiked
         neuron.activation = v

@@ -64,7 +64,7 @@ class JumpAndDecay : SpikeResponder() {
      * the trace can be restarted from it (see [startTrace]). Editing a weight while its response decays rescales that response
      * at once, where the full PSR matrix keeps decaying from the old weight; the source's next spike makes them agree.
      */
-    context(Network)
+    context(network: Network)
     override fun sourceFactors(connector: WeightMatrix): DoubleArray? {
         if (useSpikeProbability || baseLine != 0.0 || connector.isLearning) return null
         val data = connector.spikeResponseData as? JumpAndDecayMatrixData ?: return null
@@ -78,7 +78,7 @@ class JumpAndDecay : SpikeResponder() {
         }
         if (source.updateRule.isSpikingRule) {
             // A unit jump height: each response is its weight times this trace
-            for (i in trace.indices) trace[i] = jumpAndDecay(spikes[i], trace[i], 1.0, timeStep)
+            for (i in trace.indices) trace[i] = jumpAndDecay(spikes[i], trace[i], 1.0, network.timeStep)
         }
         return trace.copyOf()
     }
@@ -109,7 +109,7 @@ class JumpAndDecay : SpikeResponder() {
         return true
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(connector: Connector, responderData: MatrixDataHolder) {
         val wm = connector.let { if (it is WeightMatrix) it else return }
         val na = connector.source.let { if (it is NeuronArray) it else return }
@@ -122,7 +122,7 @@ class JumpAndDecay : SpikeResponder() {
                             spikeData.spikes[j] && spikeGetsThroughInOrder(),
                             psrMatrix[i, j],
                             wm.weights[i, j],
-                            timeStep
+                            network.timeStep
                         )
                     psrMatrix.set(i, j, psr)
                 }
@@ -130,10 +130,10 @@ class JumpAndDecay : SpikeResponder() {
         }
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(synapse: Synapse, responderData: ScalarDataHolder) {
         synapse.rawPSR = jumpAndDecay(
-            synapse.source.isSpike && spikeGetsThrough(synapse), synapse.rawPSR, synapse.strength, timeStep
+            synapse.source.isSpike && spikeGetsThrough(synapse), synapse.rawPSR, synapse.strength, network.timeStep
         )
     }
 

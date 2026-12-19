@@ -116,11 +116,11 @@ class RestrictedBoltzmannMachine : Subnetwork, UnsupervisedNetwork {
         events.customInfoUpdated.fire()
     }
 
-    context(Network) override fun accumulateInputs() {
+    context(network: Network) override fun accumulateInputs() {
         visibleLayer.accumulateInputs()
     }
 
-    context(Network)
+    context(network: Network)
     override fun update() {
 
         // "Positive phase": visible -> hidden
@@ -138,7 +138,7 @@ class RestrictedBoltzmannMachine : Subnetwork, UnsupervisedNetwork {
         updateStateInfoText()
     }
 
-    context(Network)
+    context(network: Network)
     override fun trainOnInputData() {
         trainingData.forEach { row ->
             visibleLayer.activations = row.toDoubleArray().toColumnVector()
@@ -146,7 +146,7 @@ class RestrictedBoltzmannMachine : Subnetwork, UnsupervisedNetwork {
         }
     }
 
-    context(Network)
+    context(network: Network)
     override fun trainOnCurrentPattern() {
 
         // "Positive phase"

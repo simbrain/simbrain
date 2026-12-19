@@ -78,8 +78,8 @@ class GridCoordinate(x: kotlin.Double, y: kotlin.Double) : Coordinate(x, y) {
 /**
  * Provides a random grid coordinate in the tile map.
  */
-context (TileMap)
-fun Random.nextGridCoordinate() = GridCoordinate(nextInt(width), nextInt(height))
+context(tileMap: TileMap)
+fun Random.nextGridCoordinate() = GridCoordinate(nextInt(tileMap.width), nextInt(tileMap.height))
 
 /**
  * Casts a Point2D to grid coordinates.
@@ -102,14 +102,14 @@ fun Point2D.asPixelCoordinate() = PixelCoordinate(x, y)
 /**
  * Convert pixel coordinates to grid coordinates.
  */
-context(TileMap)
-fun PixelCoordinate.toGridCoordinate() = point(floor(x / tileWidth), floor(y / tileHeight)).asGridCoordinate()
+context(tileMap: TileMap)
+fun PixelCoordinate.toGridCoordinate() = point(floor(x / tileMap.tileWidth), floor(y / tileMap.tileHeight)).asGridCoordinate()
 
 /**
  * Convert grid coordinates to pixel coordinates.
  */
-context(TileMap)
-fun GridCoordinate.toPixelCoordinate() = point((x + 0.5) * tileWidth, (y + 0.5) * tileHeight).asPixelCoordinate()
+context(tileMap: TileMap)
+fun GridCoordinate.toPixelCoordinate() = point((x + 0.5) * tileMap.tileWidth, (y + 0.5) * tileMap.tileHeight).asPixelCoordinate()
 
 /**
  * Creates a circle of the provided radius around the center of the first grid coordinate, checks to see which tile
@@ -137,8 +137,8 @@ fun TileMap.getRelativeGridLocationsInRadius(radiusInPixel: Double) = sequence {
 
 }
 
-context (TileMap)
-val GridCoordinate.isInMap get() = x.toInt() in 0 until width && y.toInt() in 0 until height
+context(tileMap: TileMap)
+val GridCoordinate.isInMap get() = x.toInt() in 0 until tileMap.width && y.toInt() in 0 until tileMap.height
 
 fun TileMap.createTileMapLayer(name: String, collision: Boolean = false) = TileMapLayer(name, width, height, collision)
 
@@ -166,8 +166,8 @@ fun TileMap.getCoordinates(x: Int, y: Int, width: Int, height: Int): List<GridCo
 }
 
 
-context (TileMap)
-fun getTile(label: String) = tileSets.firstNotNullOfOrNull { tileSet -> tileSet[label] }
+context(tileMap: TileMap)
+fun getTile(label: String) = tileMap.tileSets.firstNotNullOfOrNull { tileSet -> tileSet[label] }
 
 /**
  * Make a lake of the indicated size (in # of tiles) starting at the top left grid location.

@@ -75,7 +75,7 @@ abstract class Layer : LocatableModel(), AttributeContainer, CopyableObject {
 
     abstract fun clearInputs()
 
-    context(Network) override fun accumulateInputs() {
+    context(network: Network) override fun accumulateInputs() {
         incomingConnectors.forEach { it.updatePSR() }
     }
 

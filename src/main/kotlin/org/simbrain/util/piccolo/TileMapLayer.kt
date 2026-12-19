@@ -168,14 +168,14 @@ class TileMapLayer(
         boundsNeedRecompute = true
     }
 
-    context(TileMap)
+    context(tileMap: TileMap)
     fun getCollisionBounds(): List<Bounded> {
         return buildList {
             for (j in 0 until height) {
                 for (i in 0 until width) {
                     val tileId = this@TileMapLayer[i, j]
                     if (tileId != 0) {
-                        add(TileInstance(getTile(tileId), GridCoordinate(i, j)))
+                        add(TileInstance(tileMap.getTile(tileId), GridCoordinate(i, j), tileMap))
                     }
                 }
             }

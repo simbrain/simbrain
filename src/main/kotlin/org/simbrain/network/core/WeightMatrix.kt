@@ -266,7 +266,7 @@ class WeightMatrix(source: Layer, target: Layer) : Connector(source, target) {
         events.updated.fire()
     }
 
-    context(Network)
+    context(network: Network)
     override fun update() {
         if (clamped) {
             return
@@ -291,7 +291,7 @@ class WeightMatrix(source: Layer, target: Layer) : Connector(source, target) {
      * responder writes [psrMatrix] and its rows are summed.
      * Some targets like [ActivationSequence] bypass the PSRMatrix and compute a matrix product directly.
      */
-    context(Network)
+    context(network: Network)
     override fun updatePSR(): Unit = synchronized(psrLock) {
         if (spikeResponder is NonResponder) {
 

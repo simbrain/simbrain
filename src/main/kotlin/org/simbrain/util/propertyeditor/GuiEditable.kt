@@ -108,7 +108,7 @@ class GuiEditable<O : EditableObject, T>(
 
     operator fun getValue(baseObject: O, property: KProperty<*>): T {
         initInternalValues(baseObject, property)
-        return getter?.invoke(GuiEditableGetterContext()) ?: value
+        return getter?.invoke(GuiEditableGetterContext(this)) ?: value
     }
 
     @JvmName("getValueNoArgs")
@@ -124,7 +124,7 @@ class GuiEditable<O : EditableObject, T>(
     ) {
         initInternalValues(baseObject, property)
         if (setter != null) {
-            setter.invoke(GuiEditableSetterContext(), value)
+            setter.invoke(GuiEditableSetterContext(this), value)
         } else {
             this.value = value
         }
@@ -186,17 +186,15 @@ class GuiEditable<O : EditableObject, T>(
 
 }
 
-context(GuiEditable<O, T>)
-class GuiEditableGetterContext<O : EditableObject, T> {
-    val field get() = value
+class GuiEditableGetterContext<O : EditableObject, T>(private val guiEditable: GuiEditable<O, T>) {
+    val field get() = guiEditable.value
 }
 
-context(GuiEditable<O, T>)
-class GuiEditableSetterContext<O : EditableObject, T> {
-    val baseObject get() = this@GuiEditable.baseObject
-    var field get() = value
+class GuiEditableSetterContext<O : EditableObject, T>(private val guiEditable: GuiEditable<O, T>) {
+    val baseObject get() = guiEditable.baseObject
+    var field get() = guiEditable.value
         set(newValue) {
-            value = newValue
+            guiEditable.value = newValue
         }
 }
 

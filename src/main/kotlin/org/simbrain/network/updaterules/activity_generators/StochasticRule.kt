@@ -32,7 +32,7 @@ class StochasticRule : SpikingNeuronUpdateRule<SpikingScalarData, SpikingMatrixD
         return sn
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: SpikingScalarData) {
         val rand = Math.random()
         if (rand > 1 - firingProbability) {

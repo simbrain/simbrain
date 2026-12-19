@@ -123,18 +123,18 @@ open class STDPRule : SynapseUpdateRule<EmptyScalarData, EmptyMatrixData> {
         else -> 0.0
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(synapse: Synapse, data: EmptyScalarData) {
         if (synapse.source.isSpike || synapse.target.isSpike) {
             val deltaT = ((synapse.source.lastSpikeTime
                     - synapse.target.lastSpikeTime)
                     * (if (isHebbian) 1 else -1))
             deltaW = weightChange(deltaT)
-            synapse.strength += deltaW * timeStep
+            synapse.strength += deltaW * network.timeStep
         }
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(connector: Connector, dataHolder: EmptyMatrixData) {
         val weightMatrix = connector as? WeightMatrix ?: return
         val sourceNeuronArray = weightMatrix.source as? NeuronArray ?: return
@@ -161,7 +161,7 @@ open class STDPRule : SynapseUpdateRule<EmptyScalarData, EmptyMatrixData> {
                         val deltaT = ((sourceSpikeTimes[j] - targetSpikeTimes[i]) 
                                 * (if (isHebbian) 1 else -1))
                         
-                        weightMatrix.weights[i, j] += weightChange(deltaT) * timeStep
+                        weightMatrix.weights[i, j] += weightChange(deltaT) * network.timeStep
                     }
                 }
             }

@@ -47,7 +47,7 @@ class RandomNeuronRule : NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>, Act
         return rn
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: EmptyScalarData) {
         neuron.activation = noiseGenerator.sampleDouble()
     }

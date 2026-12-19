@@ -75,11 +75,11 @@ class IACRule : NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>(), ClippedUpd
      * Only sources with positive activation send input; a unit below zero is inactive rather than a negative
      * signal, so an inhibitory weight from it must not excite its target.
      */
-    context(Network)
+    context(network: Network)
     override fun synapticInput(neuron: Neuron, data: EmptyScalarData, psrSum: Double): Double =
         neuron.fanIn.sumOf { if (it.source.activation > 0) it.psr else 0.0 }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: EmptyScalarData) {
 
         // Notation and algorithm from McClelland 1981, Proceedings of the third
@@ -94,7 +94,7 @@ class IACRule : NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>(), ClippedUpd
 
         // Update activation using Euler integration of main ODE
         var act: Double =
-            neuron.activation + timeStep * (effect - decay * (neuron.activation - rest))
+            neuron.activation + network.timeStep * (effect - decay * (neuron.activation - rest))
 
         if (addNoise) {
             act += noiseGenerator.sampleDouble()

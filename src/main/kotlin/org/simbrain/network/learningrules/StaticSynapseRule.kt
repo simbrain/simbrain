@@ -22,14 +22,14 @@ open class StaticSynapseRule : SynapseUpdateRule<EmptyScalarData, EmptyMatrixDat
         return cs
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(synapse: Synapse, data: EmptyScalarData) {
         // if (clipped) {
         // super.setStrength(Synapse(synapse.getStrength()));
         // }
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(connector: Connector, dataHolder: EmptyMatrixData) {
         // Static synapse rule does nothing for both scalar and matrix versions
         // Weights remain unchanged

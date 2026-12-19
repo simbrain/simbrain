@@ -203,8 +203,8 @@ fun Matrix.toDoubleArray() = if (ncol() != 1) throw IllegalStateException("Must 
 
 fun Matrix.toSequence(): Sequence<Double> = if (ncol() != 1) throw IllegalStateException("Must be a column vector")
 else sequence {
-    for (i in (0 until this@Matrix.nrow())) {
-        yield(this@Matrix.get(i, 0))
+    for (i in (0 until this@toSequence.nrow())) {
+        yield(this@toSequence.get(i, 0))
     }
 }
 

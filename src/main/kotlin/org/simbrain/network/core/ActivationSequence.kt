@@ -108,7 +108,7 @@ class ActivationSequence(val sequenceSize: Int, inputSize: Int): ArrayLayer(inpu
 
     override val size: Int = inputSize
 
-    context(Network) override fun accumulateInputs() {
+    context(network: Network) override fun accumulateInputs() {
         val matrix = (incomingConnectors.firstOrNull() as? WeightMatrix)?.weights
         (incomingConnectors.firstOrNull()?.source as? ActivationSequenceProcessor)?.let { source ->
             inputs.add(source.activations.mm(matrix?.transpose()))
@@ -141,7 +141,7 @@ class ActivationSequence(val sequenceSize: Int, inputSize: Int): ArrayLayer(inpu
         events.updated.fire()
     }
 
-    context(Network) override fun update() {
+    context(network: Network) override fun update() {
         if (isClamped) {
             inputs.fill(0.0)
             return

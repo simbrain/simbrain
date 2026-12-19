@@ -33,7 +33,7 @@ class SoftmaxRule: NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>(), Bounded
         order = 10)
     var temperature = 1.0
 
-    context(Network) override fun apply(layer: Layer, dataHolder: EmptyMatrixData) {
+    context(network: Network) override fun apply(layer: Layer, dataHolder: EmptyMatrixData) {
         val inputs = layer.inputs
         val biases = layer.biases
         
@@ -47,7 +47,7 @@ class SoftmaxRule: NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>(), Bounded
         }
     }
 
-    context(Network) override fun apply(neuron: Neuron, data: EmptyScalarData) {
+    context(network: Network) override fun apply(neuron: Neuron, data: EmptyScalarData) {
         throw UnsupportedOperationException("SoftmaxRule does not support scalar data")
     }
 

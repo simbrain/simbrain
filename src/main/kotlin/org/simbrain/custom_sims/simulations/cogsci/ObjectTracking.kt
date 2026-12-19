@@ -319,7 +319,7 @@ val objectTrackingSim = newSim("object_tracking") {
  */
 class PercentIncomingNeuronRule : LinearRule() {
     val maxVal = 10.0
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: EmptyScalarData) {
         neuron.activation = maxVal * neuron.fanIn.count { it.source.isSpike }
             .toDouble() / neuron.fanIn.size
@@ -329,7 +329,7 @@ class PercentIncomingNeuronRule : LinearRule() {
 /**
  * See equation (1) in Falandays et. al. 2021
  */
-context(Network)
+context(network: Network)
 fun Neuron.getAllostaticInput(): Double {
     // Treat linear inputs as sensors and do normal connectionist updating
     val sensorInputs = fanIn.filter { it.source.updateRule is LinearRule }.sumOf { it.source.activation * it.strength }

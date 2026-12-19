@@ -115,14 +115,14 @@ open class IntegrateAndFireRule : SpikingNeuronUpdateRule<SpikingScalarData, Spi
         return ifn
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(layer: Layer, dataHolder: SpikingMatrixData) {
         if (layer is NeuronArray) {
             for (i in 0 until layer.size) {
                 val(spiked, V) = intFireRule(
-                    time,
+                    network.time,
                     dataHolder.lastSpikeTimes[i],
-                    timeStep,
+                    network.timeStep,
                     layer.inputs.get(i, 0),
                     layer.activations.get(i, 0))
                 dataHolder.setHasSpiked(i, spiked)
@@ -131,9 +131,9 @@ open class IntegrateAndFireRule : SpikingNeuronUpdateRule<SpikingScalarData, Spi
         }
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: SpikingScalarData) {
-        val (spiked, v) = intFireRule(time, neuron.lastSpikeTime, timeStep, neuron.input, neuron.activation)
+        val (spiked, v) = intFireRule(network.time, neuron.lastSpikeTime, network.timeStep, neuron.input, neuron.activation)
         neuron.isSpike = spiked
         neuron.activation = v
     }

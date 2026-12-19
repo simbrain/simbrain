@@ -70,7 +70,7 @@ class AfdThermoreceptorRule : NeuronUpdateRule<AfdScalarData, EmptyMatrixData>()
      * network time step of 0.1. The state is set directly from the convolution each step; no synaptic
      * input is integrated.
      */
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: AfdScalarData) {
         if (!data.primed) {
             neuron.activation = 1.0 / (1.0 + exp(-(data.state + outputBias)))

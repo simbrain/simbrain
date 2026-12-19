@@ -28,7 +28,7 @@ class SubtractiveNormalizationRule : SynapseUpdateRule<EmptyScalarData, EmptyMat
         return sns
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(synapse: Synapse, data: EmptyScalarData) {
         val input = synapse.source.activation
         val output = synapse.target.activation
@@ -36,7 +36,7 @@ class SubtractiveNormalizationRule : SynapseUpdateRule<EmptyScalarData, EmptyMat
         synapse.strength += (learningRate * output * input) - (learningRate * output * averageInput)
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(connector: Connector, dataHolder: EmptyMatrixData) {
         if (connector is WeightMatrix) {
             val wm = connector.weights

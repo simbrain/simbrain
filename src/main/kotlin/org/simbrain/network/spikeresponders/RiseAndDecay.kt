@@ -31,7 +31,7 @@ class RiseAndDecay : SpikeResponder() {
         return rad
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(connector: Connector, responderData: MatrixDataHolder) {
         val wm = connector as WeightMatrix
         val na = connector.source as NeuronArray
@@ -46,7 +46,7 @@ class RiseAndDecay : SpikeResponder() {
                         psrMatrix[i, j],
                         responseData.recoveryMatrix[i,j],
                         wm.weights[i, j],
-                        timeStep
+                        network.timeStep
                     )
                     psrMatrix.set(i, j, psr)
                     responseData.recoveryMatrix.set(i,j, recovery)
@@ -59,7 +59,7 @@ class RiseAndDecay : SpikeResponder() {
         return RiseAndDecayMatrixData(rows, cols)
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(synapse: Synapse, responderData: ScalarDataHolder) {
         val data = responderData as RiseAndDecayData
         val (psr, recovery) = riseAndDecay(
@@ -67,7 +67,7 @@ class RiseAndDecay : SpikeResponder() {
             synapse.rawPSR,
             data.recovery,
             synapse.strength,
-            timeStep
+            network.timeStep
         )
         synapse.rawPSR = psr
         data.recovery = recovery

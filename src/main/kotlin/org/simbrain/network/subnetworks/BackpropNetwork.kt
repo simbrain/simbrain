@@ -71,7 +71,7 @@ class BackpropNetwork : FeedForward, SupervisedNetwork {
         }
     }
 
-    context(Network)
+    context(network: Network)
     override fun forwardPass() {
         layers.forwardPass(listOf(inputLayer.activations), listOf(inputLayer))
     }

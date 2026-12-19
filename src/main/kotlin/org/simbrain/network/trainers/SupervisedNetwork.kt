@@ -23,7 +23,7 @@ interface SupervisedNetwork {
 
     val layers: LinkedHashSet<Layer>
 
-    context(Network) fun forwardPass()
+    context(network: Network) fun forwardPass()
 
     fun initWeights()
 

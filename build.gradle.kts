@@ -16,7 +16,7 @@ plugins {
     `java-library`
     idea
     application
-    kotlin("jvm") version "2.1.0"
+    kotlin("jvm") version "2.5.0"
     id("ua.eshepelyuk.ManifestClasspath") version "1.0.0"
     id("com.github.johnrengelman.shadow") version "7.1.2"
 }
@@ -93,7 +93,7 @@ val excludeNatives: Action<ExternalModuleDependency> = Action {
 dependencies {
 
     // Kotlin
-    implementation("org.jetbrains.kotlin:kotlin-reflect:2.1.0")
+    implementation("org.jetbrains.kotlin:kotlin-reflect:2.5.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.1")
 
@@ -281,13 +281,9 @@ tasks.register<JavaExec>("uiSnapshot") {
 }
 
 tasks.withType<KotlinCompile>().configureEach {
-    kotlinOptions {
-        jvmTarget = "17"
-        languageVersion = "2.1"
-        freeCompilerArgs = listOf(
-            "-Xjvm-default=all",
-            "-Xcontext-receivers"
-        )
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        freeCompilerArgs.addAll("-jvm-default=no-compatibility")
     }
 }
 

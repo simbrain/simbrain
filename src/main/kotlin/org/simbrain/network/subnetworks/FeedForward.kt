@@ -117,12 +117,12 @@ open class FeedForward : Subnetwork {
         }
     }
 
-    context(Network)
+    context(network: Network)
     override fun accumulateInputs() {
         inputLayer.accumulateInputs()
     }
 
-    context(Network)
+    context(network: Network)
     override fun update() {
         inputLayer.update()
         for (i in 1 until layerList.size - 1) {

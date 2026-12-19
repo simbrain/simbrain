@@ -180,23 +180,23 @@ fun neuronRuleGene(initialRule: NeuronUpdateRule<*, *> = LinearRule(), block: Ne
 fun synapseRuleGene(initialRule: SynapseUpdateRule<*, *> = StaticSynapseRule(), block: SynapseRuleGeneWrapper.() -> Unit = {}) =
     SynapseRuleGene(template = SynapseRuleGeneWrapper(initialRule)).apply { template.block() }
 
-context(Genotype)
+context(genotype: Genotype)
 fun LayoutGene.mutateParam() = mutate {
-    hSpacing += random.nextDouble(-1.0, 1.0)
-    vSpacing += random.nextDouble(-1.0, 1.0)
+    hSpacing += genotype.random.nextDouble(-1.0, 1.0)
+    vSpacing += genotype.random.nextDouble(-1.0, 1.0)
 }
 
-context(Genotype)
+context(genotype: Genotype)
 fun LayoutGene.mutateType() = mutate {
-    when (random.nextDouble()) {
+    when (genotype.random.nextDouble()) {
         in 0.0..0.5 -> layoutType = GridLayout()
         in 0.5..1.0 -> layoutType = HexagonalGridLayout()
     }
 }
 
-context(Genotype)
+context(genotype: Genotype)
 fun ConnectionStrategyGene.mutateParam(changeProbability: Double = .1,) = mutate {
-    random.nextDouble().let {
+    genotype.random.nextDouble().let {
         if (it < changeProbability) {
             with(connectionStrategy) {
                 // Sparse: connection density
@@ -213,7 +213,7 @@ fun ConnectionStrategyGene.mutateParam(changeProbability: Double = .1,) = mutate
     }
 }
 
-context(Genotype)
+context(genotype: Genotype)
 fun ConnectionStrategyGene.mutateType(
     allowedTypes: List<Pair<Number, KClass<out ConnectionStrategy>>> = (
             connectionTypes -
@@ -231,13 +231,13 @@ fun ConnectionStrategyGene.mutateType(
             connectionStrategy = newType.createInstance()
         }
     }
-    random.runOne(
+    genotype.random.runOne(
         nonMutatingWeight to {  },
         *allowedTypes.map { (weight, type) -> weight to { changeIfNotSameType(type) } }.toTypedArray()
     )
 }
 
-context(Genotype)
+context(genotype: Genotype)
 fun NeuronRuleGene.mutateParam(
     changeProbability: Double = .1,
     mutateNoise:Boolean = true,
@@ -246,17 +246,17 @@ fun NeuronRuleGene.mutateParam(
     with(updateRule) {
 
         if (mutateNoise && this is NoisyUpdateRule) {
-            addNoise = random.nextBoolean()
+            addNoise = genotype.random.nextBoolean()
         }
 
         if (mutateBounds && this is BoundedUpdateRule) {
-            lowerBound += random.nextDouble(-1.0, -0.2)
-            upperBound += random.nextDouble(0.2, 1.0)
+            lowerBound += genotype.random.nextDouble(-1.0, -0.2)
+            upperBound += genotype.random.nextDouble(0.2, 1.0)
         }
 
         // Util for changing a parameter
         fun changeParam(block: () -> Unit) {
-            if (random.nextDouble() < changeProbability) {
+            if (genotype.random.nextDouble() < changeProbability) {
                 block()
             }
         }
@@ -266,10 +266,10 @@ fun NeuronRuleGene.mutateParam(
                 changeParam{clippingType = LinearRule.ClippingType.entries.sampleOne()}
             }
             is ThresholdRule -> {
-                changeParam { threshold += random.nextDouble(-1.0, 1.0) }
+                changeParam { threshold += genotype.random.nextDouble(-1.0, 1.0) }
             }
             is DecayRule -> {
-                changeParam {decayAmount += random.nextDouble(-1.0, 1.0)}
+                changeParam {decayAmount += genotype.random.nextDouble(-1.0, 1.0)}
             }
         }
 
@@ -281,7 +281,7 @@ fun NeuronRuleGene.mutateParam(
  *
  * @param probabilityOfChange change to one of the allowed types (with equal weighting between them) with this probability
  */
-context(Genotype)
+context(genotype: Genotype)
 fun NeuronRuleGene.mutateType(
     allowedTypes: List<Pair<Number, KClass<out NeuronUpdateRule<*, *>>>> = scalarUpdateRules.map { 1 to it.kotlin },
     probabilityOfChange: Double = .9
@@ -292,27 +292,27 @@ fun NeuronRuleGene.mutateType(
             updateRule = newType.createInstance()
         }
     }
-    random.runOne(
+    genotype.random.runOne(
         nonMutatingWeight to {  },
         *allowedTypes.map { (weight, type) -> weight to { changeIfNotSameType(type) } }.toTypedArray()
     )
 }
 
-context(Genotype)
+context(genotype: Genotype)
 fun NeuronRuleGene.mutateStandardTypes() = mutateType(
     allowedTypes = listOf(1 to LinearRule::class, 1 to SigmoidalRule::class, 1 to ThresholdRule::class, 1 to SigmoidalRule::class),
 )
 
-context(Genotype)
+context(genotype: Genotype)
 fun SynapseRuleGene.mutateParam(
     changeProbability: Double = .1,
 ) = mutate {
-    random.nextDouble().let {
+    genotype.random.nextDouble().let {
         if (it < changeProbability) {
             with(learningRule) {
                 // Hebbian: learningRate
                 if (this is HebbianRule) {
-                    random.nextDouble(-0.1, 0.1).let { delta ->
+                    genotype.random.nextDouble(-0.1, 0.1).let { delta ->
                         learningRate += delta
                         if (learningRate < 0) {
                             learningRate = 0.0
@@ -321,14 +321,14 @@ fun SynapseRuleGene.mutateParam(
                 }
                 // Oja: learningRate
                 if (this is OjaRule) {
-                    random.mutateProperty(::learningRate, delta = 0.1)
+                    genotype.random.mutateProperty(::learningRate, delta = 0.1)
                 }
             }
         }
     }
 }
 
-context(Genotype)
+context(genotype: Genotype)
 fun SynapseRuleGene.mutateType(
     allowedTypes: List<Pair<Number, KClass<out SynapseUpdateRule<*, *>>>> = listOf(
         1 to StaticSynapseRule::class,
@@ -343,7 +343,7 @@ fun SynapseRuleGene.mutateType(
             learningRule = newType.createInstance()
         }
     }
-    random.runOne(
+    genotype.random.runOne(
         nonMutatingWeight to {  },
         *allowedTypes.map { (weight, type) -> weight to { changeIfNotSameType(type) } }.toTypedArray()
     )
@@ -355,7 +355,7 @@ fun SynapseRuleGene.mutateType(
  * Provide one or more lists of possible connections to choose from.
  * Ex: input to hidden, hidden to input, input + hidden to output.
  */
-context(Genotype)
+context(genotype: Genotype)
 fun Chromosome<Synapse, ConnectionGene>.createGene(
     vararg sourceTargetChromosomeGroups: Pair<Chromosome<Neuron, NodeGene>, Chromosome<Neuron, NodeGene>>,
     synapseGeneTemplate: Synapse.() -> Unit = {}
@@ -367,7 +367,7 @@ fun Chromosome<Synapse, ConnectionGene>.createGene(
     }.toSet()
     val availableConnectionsNotInExisting = (availableConnections - existingConnections).toList()
     if (availableConnectionsNotInExisting.isNotEmpty()) {
-        val (source, target) = availableConnectionsNotInExisting.sampleOne(random)
+        val (source, target) = availableConnectionsNotInExisting.sampleOne(genotype.random)
         return connectionGene(source, target, synapseGeneTemplate).also { add(it) }
     } else {
         return null

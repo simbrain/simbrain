@@ -59,7 +59,7 @@ class UndeleteContext(val networkPanel: NetworkPanel, modelsToDelete: List<Netwo
 
     // When undoing deletion of a group, its children must be re-added. Neurons of a NeuronCollection are not passed
     // here: restoreCollectionNeurons re-adds them as a batch first.
-    context(NetworkPanel)
+    context(networkPanel: NetworkPanel)
     private suspend fun reAddToGroup(model: NetworkModel) {
         when (val parent = childToParentMaps.firstNotNullOfOrNull { it[model] }) {
             is SynapseGroup -> {
@@ -78,7 +78,7 @@ class UndeleteContext(val networkPanel: NetworkPanel, modelsToDelete: List<Netwo
                         modelNodeMap.peek(synapse.source) != null &&
                         modelNodeMap.peek(synapse.target) != null
                     ) {
-                        createNode(synapse)
+                        networkPanel.createNode(synapse)
                         synapse.isVisible = parent.displaySynapses
                     }
                 }
@@ -103,7 +103,7 @@ class UndeleteContext(val networkPanel: NetworkPanel, modelsToDelete: List<Netwo
                 // fall back to re-attaching an already-live node.
                 if (collection != null) {
                     modelNodeMap.getImmediately<NeuronCollectionNode>(collection)?.let { collectionNode ->
-                        val neuronNode = modelNodeMap.getImmediately<NeuronNode>(model) ?: createNode(model as Neuron)
+                        val neuronNode = modelNodeMap.getImmediately<NeuronNode>(model) ?: networkPanel.createNode(model as Neuron)
                         collectionNode.addNeuronNodes(listOf(neuronNode))
                     }
                 } else {
@@ -113,16 +113,16 @@ class UndeleteContext(val networkPanel: NetworkPanel, modelsToDelete: List<Netwo
                     // it below (createNode also completes any pending waiter on that model's node).
                     (modelNodeMap.peek(parent) as? SubnetworkNode)?.let { subnetworkNode ->
                         val screenElement = modelNodeMap.peek(model) ?: when (model) {
-                            is NeuronArray -> createNode(model)
-                            is NeuronCollection -> createNode(model)
-                            is TensorLayer -> createNode(model)
-                            is TensorConnector -> createNode(model)
-                            is FlattenConnector -> createNode(model)
-                            is Connector -> createNode(model)
+                            is NeuronArray -> networkPanel.createNode(model)
+                            is NeuronCollection -> networkPanel.createNode(model)
+                            is TensorLayer -> networkPanel.createNode(model)
+                            is TensorConnector -> networkPanel.createNode(model)
+                            is FlattenConnector -> networkPanel.createNode(model)
+                            is Connector -> networkPanel.createNode(model)
                             // A SynapseGroup restored into a surviving subnetwork has live endpoint
                             // collections, so createNode(SynapseGroup) (which below the visibility
                             // threshold builds its synapse nodes) does not block on a recreated endpoint.
-                            is SynapseGroup -> createNode(model)
+                            is SynapseGroup -> networkPanel.createNode(model)
                             else -> null
                         }
                         screenElement?.let { subnetworkNode.addNode(it) }
@@ -160,19 +160,19 @@ class UndeleteContext(val networkPanel: NetworkPanel, modelsToDelete: List<Netwo
      * [reAddToGroup] does for other models) made undoing a bulk delete wait on the EDT's node creation once
      * per neuron.
      */
-    context(NetworkPanel)
+    context(networkPanel: NetworkPanel)
     private suspend fun restoreCollectionNeurons(neurons: List<Neuron>) {
         if (neurons.isEmpty()) return
         network.addNetworkModelsAsync(neurons, usePlacementManager = false, useAutoAssignedId = false).awaitAll()
         neurons.groupBy { immediateParent(it) as NeuronCollection }.forEach { (collection, members) ->
             members.forEach { collection.restoreNeuron(it) }
             (modelNodeMap.peek(collection) as? NeuronCollectionNode)?.let { collectionNode ->
-                collectionNode.addNeuronNodes(members.map { (modelNodeMap.peek(it) as? NeuronNode) ?: createNode(it) })
+                collectionNode.addNeuronNodes(members.map { (modelNodeMap.peek(it) as? NeuronNode) ?: networkPanel.createNode(it) })
             }
         }
     }
 
-    context(NetworkPanel)
+    context(networkPanel: NetworkPanel)
     suspend fun restore(deletedModels: List<NetworkModel>) {
         restoreMapSnapshot()
         // Node removal on delete is asynchronous and debounced, so a redo running back-to-back with undo
@@ -183,7 +183,7 @@ class UndeleteContext(val networkPanel: NetworkPanel, modelsToDelete: List<Netwo
         // removal then resolves to an identity-safe no-op.
         val staleNodes = deletedModels.mapNotNull { model -> modelNodeMap.peek(model)?.let { model to it } }
         if (staleNodes.isNotEmpty()) {
-            withContext(Dispatchers.Swing) { staleNodes.forEach { (_, node) -> networkPanel.detachNode(node) } }
+            withContext(Dispatchers.Swing) { staleNodes.forEach { (_, node) -> this@UndeleteContext.networkPanel.detachNode(node) } }
             staleNodes.forEach { (model, node) -> modelNodeMap.removeIfValue(model) { it === node } }
         }
         val modelsToReAdd = LinkedHashSet(deletedModels.reversed())

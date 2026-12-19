@@ -91,7 +91,7 @@ class ClassifierNetwork(
         events.updated.fire()
     }
 
-    context(Network)
+    context(network: Network)
     override fun accumulateInputs() {
         inputNeuronGroup.accumulateInputs()
     }
@@ -99,7 +99,7 @@ class ClassifierNetwork(
     /**
      * Update the classifier by apply it to inputs and caching the result as output.
      */
-    context(Network)
+    context(network: Network)
     override fun update() {
         // Explicitly update input neurons (NeuronCollection has no built-in update)
         inputNeuronGroup.neuronList.forEach { it.accumulateFanInInputs() }

@@ -157,7 +157,7 @@ fun OdorWorld.layerEditor() = StandardDialog().apply {
 
     val columnNames = arrayOf("Name", "Visible", "Blocking")
     val data = tileMap.layers.map { layer ->
-        arrayOf(layer.name, layer.visible, layer.blocking)
+        arrayOf<Any>(layer.name, layer.visible, layer.blocking)
     }.toTypedArray()
 
     val model = object : DefaultTableModel(data, columnNames) {
@@ -201,7 +201,7 @@ fun OdorWorld.layerEditor() = StandardDialog().apply {
             addActionListener {
                 val newLayer = tileMap.createTileMapLayer("Layer ${tileMap.layers.size}")
                 tileMap.addLayer(newLayer)
-                model.addRow(arrayOf(newLayer.name, newLayer.visible))
+                model.addRow(arrayOf<Any>(newLayer.name, newLayer.visible))
             }
         })
         add(JButton("Remove", ResourceManager.getSmallIcon("menu_icons/minus.png")).apply {

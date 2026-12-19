@@ -39,7 +39,7 @@ class HebbianRule : SynapseUpdateRule<EmptyScalarData, EmptyMatrixData>() {
         return h
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(connector: Connector, data: EmptyMatrixData) {
         if (connector is WeightMatrix) {
             val wm = connector.weights
@@ -58,7 +58,7 @@ class HebbianRule : SynapseUpdateRule<EmptyScalarData, EmptyMatrixData>() {
         connector.weights.mul(1 - forgettingRate)
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(synapse: Synapse, data: EmptyScalarData) {
         val input = synapse.source.activation
         val output = synapse.target.activation

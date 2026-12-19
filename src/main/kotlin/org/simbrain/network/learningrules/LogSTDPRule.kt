@@ -80,7 +80,7 @@ class LogSTDPRule : STDPRule() {
     /**
      * Updates the synapse's strength using Log-STDP.
      */
-    context(Network)
+    context(network: Network)
     override fun apply(s: Synapse, data: EmptyScalarData) {
         val sourceSpiking = s.source.updateRule.isSpikingRule
         val targetSpiking = s.target.updateRule.isSpikingRule
@@ -99,10 +99,10 @@ class LogSTDPRule : STDPRule() {
             val noise = 1 + dist.sampleDouble()
             if (delta_t < 0) {
                 calcW_plusTerm(s)
-                deltaW = timeStep * learningRate * (wPlus * exp(delta_t / tauPlus)) * (1 + noise)
+                deltaW = network.timeStep * learningRate * (wPlus * exp(delta_t / tauPlus)) * (1 + noise)
             } else if (delta_t > 0) {
                 calcW_minusTerm(s)
-                deltaW = timeStep * learningRate * (-wMinus * exp(-delta_t / tauMinus)) * (1 + noise)
+                deltaW = network.timeStep * learningRate * (-wMinus * exp(-delta_t / tauMinus)) * (1 + noise)
             } else {
                 deltaW = 0.0
             }
@@ -118,7 +118,7 @@ class LogSTDPRule : STDPRule() {
         s.strength -= deltaW
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(connector: Connector, dataHolder: EmptyMatrixData) {
         val weightMatrix = connector as? WeightMatrix ?: return
         val sourceNeuronArray = weightMatrix.source as? NeuronArray ?: return
@@ -148,11 +148,11 @@ class LogSTDPRule : STDPRule() {
                     when {
                         deltaT < 0 -> {
                             val adjustedWPlus = calcW_plusTerm(weight)
-                            timeStep * learningRate * (adjustedWPlus * exp(deltaT / tauPlus)) * (1 + noise)
+                            network.timeStep * learningRate * (adjustedWPlus * exp(deltaT / tauPlus)) * (1 + noise)
                         }
                         deltaT > 0 -> {
                             val adjustedWMinus = calcW_minusTerm(weight)
-                            timeStep * learningRate * (-adjustedWMinus * exp(-deltaT / tauMinus)) * (1 + noise)
+                            network.timeStep * learningRate * (-adjustedWMinus * exp(-deltaT / tauMinus)) * (1 + noise)
                         }
                         else -> 0.0
                     }

@@ -30,7 +30,7 @@ abstract class SynapseUpdateRule<out DS : ScalarDataHolder, out DM : MatrixDataH
      * @param synapse a reference to a synapse with its parameters and access to source and target neurons, etc.
      * @param data a scalar data holder that can hold data that must be updated with this rule.
      */
-    context(Network)
+    context(network: Network)
     abstract fun apply(synapse: Synapse, data: @UnsafeVariance DS)
 
     /**
@@ -48,7 +48,7 @@ abstract class SynapseUpdateRule<out DS : ScalarDataHolder, out DM : MatrixDataH
      * @param connector reference to a weight matrix or other connector and its matrix-valued data
      * @param dataHolder a holder for mutable data used in matrix versions of an update rule
      */
-    context(Network)
+    context(network: Network)
     open fun apply(connector: Connector, dataHolder: @UnsafeVariance DM) {}
 
     /**

@@ -77,13 +77,13 @@ class SinusoidalRule : NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>(), Act
         return sn
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: EmptyScalarData) {
         val upperBound = upperBound
         val lowerBound = lowerBound
         val range = upperBound - lowerBound
         var `val` =
-            ((range / 2) * sin(frequency * time + phase)) + ((upperBound + lowerBound) / 2)
+            ((range / 2) * sin(frequency * network.time + phase)) + ((upperBound + lowerBound) / 2)
 
         if (addNoise) {
             `val` += noiseGenerator.sampleDouble()

@@ -304,12 +304,12 @@ class TensorLayer(val shape: TensorShape) : LocatableModel(), EditableObject, At
 
     // Update
 
-    context(Network)
+    context(network: Network)
     override fun accumulateInputs() {
         incomingTensorConnectors.forEach { it.propagate() }
     }
 
-    context(Network)
+    context(network: Network)
     override fun update() {
         if (isClamped) {
             inputs.fill(0.0)

@@ -19,10 +19,10 @@ interface UnsupervisedNetwork: EditableObject {
 
     val trainer: UnsupervisedTrainer
 
-    context(Network)
+    context(network: Network)
     fun trainOnInputData()
 
-    context(Network)
+    context(network: Network)
     fun trainOnCurrentPattern()
 
     fun randomize(randomizer: ProbabilityDistribution?)
@@ -51,7 +51,7 @@ class UnsupervisedTrainer: EditableObject {
     @Transient
     val events = TrainerEvents()
 
-    context(Network)
+    context(_: Network)
     suspend fun startTraining(network: UnsupervisedNetwork) {
         if (maxIterationsReached) {
             events.iterationReset.fire()
@@ -73,7 +73,7 @@ class UnsupervisedTrainer: EditableObject {
         events.endTraining.fire()
     }
 
-    context(Network)
+    context(_: Network)
     suspend fun trainOnce(network: UnsupervisedNetwork) {
         iteration++
         withContext(Dispatchers.Default) {

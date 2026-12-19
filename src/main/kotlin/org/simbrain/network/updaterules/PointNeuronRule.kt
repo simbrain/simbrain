@@ -185,18 +185,18 @@ class PointNeuronRule : SpikingNeuronUpdateRule<PointNeuronScalarData, SpikingMa
         return cn
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: PointNeuronScalarData) {
 
         // Calculate the excitatory conductance (p. 44, eq. 2.16)
         data.excitatoryConductance =
-            (1 - timeStep) * data.excitatoryConductance + timeStep * (getExcitatoryInputs(neuron))
+            (1 - network.timeStep) * data.excitatoryConductance + network.timeStep * (getExcitatoryInputs(neuron))
 
         // Calculate the excitatory current (p. 37 equation 2.5)v
         val excitatoryCurrent = (data.excitatoryConductance * excitatoryMaxConductance) * (excitatoryReversal - data.membranePotential )
 
         // Calculate the inhibitory conductance using time averaging constant.
-        data.inhibitoryConductance =  (1 - timeStep) * data.inhibitoryConductance + timeStep * (getInhibitoryInputs(neuron))
+        data.inhibitoryConductance =  (1 - network.timeStep) * data.inhibitoryConductance + network.timeStep * (getInhibitoryInputs(neuron))
 
         // Calculate the inhibitory current.
         val inhibitoryCurrent = (data.inhibitoryConductance * inhibitoryMaxConductance) * (inhibitoryReversal - data.membranePotential )
@@ -208,7 +208,7 @@ class PointNeuronRule : SpikingNeuronUpdateRule<PointNeuronScalarData, SpikingMa
         val netCurrent = leakCurrent + excitatoryCurrent + inhibitoryCurrent
 
         // Calculate the membrane potential given net current. (p.37 eq. 2.7)
-        data.membranePotential += timeStep * netCurrent
+        data.membranePotential += network.timeStep * netCurrent
 
         toolTipString = """
             Membrane potential: ${data.membranePotential.roundToString(2)}<br>

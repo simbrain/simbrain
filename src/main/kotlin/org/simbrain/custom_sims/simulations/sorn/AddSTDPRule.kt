@@ -27,7 +27,7 @@ class AddSTDPRule : STDPRule() {
         return duplicateSynapse
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(synapse: Synapse, data: EmptyScalarData) {
         val ss = synapse.source.isSpike
         val st = synapse.target.isSpike

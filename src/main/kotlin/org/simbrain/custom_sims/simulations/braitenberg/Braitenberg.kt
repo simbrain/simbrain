@@ -244,9 +244,9 @@ data class Vehicle(
     }
 }
 
-context(SimulationScope)
+context(simulationScope: SimulationScope)
 suspend fun OdorWorld.createVehicle(name: String, entityType: EntityType, sensorEntityType: EntityType, entityOffset: Point2D): Vehicle {
-    val networkComponent = addNetworkComponent(name)
+    val networkComponent = simulationScope.addNetworkComponent(name)
     val network = networkComponent.network
 
     val agent = addEntity(entityOffset.x, entityOffset.y, entityType).apply {
@@ -287,7 +287,7 @@ suspend fun OdorWorld.createVehicle(name: String, entityType: EntityType, sensor
     val rightSynapse = network.addSynapseAsync(rightInput, rightTurn)
 
     return Vehicle(
-        couplingManager,
+        simulationScope.couplingManager,
         networkComponent,
         agent,
         leftInput,

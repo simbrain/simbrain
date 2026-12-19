@@ -89,7 +89,7 @@ class HodgkinHuxleyRule : SpikingNeuronUpdateRule<HodgkinHuxleyData, SpikingMatr
 
     override fun createScalarData() = HodgkinHuxleyData()
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: HodgkinHuxleyData) {
         val v = neuron.activation
         var current = neuron.input + backgroundCurrent
@@ -107,7 +107,7 @@ class HodgkinHuxleyRule : SpikingNeuronUpdateRule<HodgkinHuxleyData, SpikingMatr
         val targetV = (sodiumConductance * sodiumReversal + potassiumConductance * potassiumReversal +
             LEAK_CONDUCTANCE * LEAK_REVERSAL + current) / totalConductance
         // Clipped, as in FitzhughNagumo, so a huge input cannot push the gating rates' exponentials to infinity
-        val newV = clip(targetV + (v - targetV) * exp(-timeStep * totalConductance / capacitance), -1000.0, 1000.0)
+        val newV = clip(targetV + (v - targetV) * exp(-network.timeStep * totalConductance / capacitance), -1000.0, 1000.0)
         data.m = relax(data.m, rates.am, rates.bm)
         data.h = relax(data.h, rates.ah, rates.bh)
         data.n = relax(data.n, rates.an, rates.bn)
@@ -119,10 +119,10 @@ class HodgkinHuxleyRule : SpikingNeuronUpdateRule<HodgkinHuxleyData, SpikingMatr
     }
 
     /** A gate with opening rate [open] and closing rate [close], relaxed over one time step toward its steady state. */
-    context(Network)
+    context(network: Network)
     private fun relax(gate: Double, open: Double, close: Double): Double {
         val steadyState = open / (open + close)
-        return steadyState + (gate - steadyState) * exp(-timeStep * (open + close))
+        return steadyState + (gate - steadyState) * exp(-network.timeStep * (open + close))
     }
 
     /** A voltage from −80 to −55 mV, straddling the firing threshold, so a randomized cell may or may not fire. */

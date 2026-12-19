@@ -333,8 +333,8 @@ suspend fun computeDotProductMatrix(data: Array<DoubleArray>, onProgress: (Int) 
 fun DoubleArray.outerProduct(other: DoubleArray) = toColumnVector().mt(other.toColumnVector())
 
 
-context(Random)
-fun ClosedRange<Double>.sample() = nextDouble(start, endInclusive)
+context(random: Random)
+fun ClosedRange<Double>.sample() = random.nextDouble(start, endInclusive)
 
 /**
  * Add the entries of a double array to another double array and return the result as a new array.

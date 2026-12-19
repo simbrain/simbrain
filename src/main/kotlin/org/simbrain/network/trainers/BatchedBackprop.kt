@@ -41,7 +41,7 @@ class BatchedBackprop private constructor(
      * accumulators exactly as one [accumulateBackprop] call per example would. Afterwards each layer shows the batch's
      * last example, as it would after per-example training.
      */
-    context(Network)
+    context(network: Network)
     fun run(
         data: TrainingDataset,
         rows: IntRange,

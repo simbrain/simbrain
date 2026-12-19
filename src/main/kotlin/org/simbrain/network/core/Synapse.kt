@@ -301,7 +301,7 @@ class Synapse : Connection, AttributeContainer {
     /**
      * Update this synapse using its current learning rule.
      */
-    context(Network)
+    context(network: Network)
     override fun update() {
         if (clamped) return
 
@@ -316,7 +316,7 @@ class Synapse : Connection, AttributeContainer {
      * ("connectionist style"). If there is a [SpikeResponder] it is applied to update the post-synaptic response
      * (psr) and psr is used as the output.
      */
-    context(Network)
+    context(network: Network)
     fun updatePSR() {
         if (!isEnabled) {
             return
@@ -532,7 +532,7 @@ class Synapse : Connection, AttributeContainer {
         _strength = 0.0
     }
 
-    context(Network)
+    context(network: Network)
     override fun shouldAdd(): Boolean {
         return !this.overlapsExistingSynapse()
     }

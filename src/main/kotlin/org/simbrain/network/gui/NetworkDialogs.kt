@@ -427,7 +427,7 @@ fun NetworkPanel.showPriorityTableDialog() {
 
     val columnNames = arrayOf("Display name", "Priority")
     val data = allModels.map { model ->
-        arrayOf(model.displayName, model.priority)
+        arrayOf<Any>(model.displayName, model.priority)
     }.toTypedArray()
 
     val tableModel = object : DefaultTableModel(data, columnNames) {

@@ -91,11 +91,11 @@ class SRNNetwork: FeedForward, SupervisedNetwork {
 
     override fun onCommit() {}
 
-    context(Network) override fun accumulateInputs() {
+    context(network: Network) override fun accumulateInputs() {
         inputLayer.accumulateInputs()
     }
 
-    context(Network)
+    context(network: Network)
     override fun update() {
         forwardPass()
         //inputLayer.update()
@@ -110,7 +110,7 @@ class SRNNetwork: FeedForward, SupervisedNetwork {
         //contextToHidden.update()
     }
 
-    context(Network)
+    context(network: Network)
     override fun forwardPass() {
         layers.forwardPass(
             listOf(inputLayer.activations, hiddenLayer.activations),

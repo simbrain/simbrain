@@ -20,7 +20,7 @@ class SigmoidalRule : AbstractSigmoidalRule<EmptyScalarData, EmptyMatrixData>(),
 
     override val timeType: Network.TimeType = Network.TimeType.DISCRETE
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: EmptyScalarData) {
         var weightedInput = neuron.input
         if (addNoise) {
@@ -29,7 +29,7 @@ class SigmoidalRule : AbstractSigmoidalRule<EmptyScalarData, EmptyMatrixData>(),
         neuron.activation = type.valueOf(weightedInput, upperBound, lowerBound, slope)
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(layer: Layer, dataHolder: EmptyMatrixData) {
         val array = layer as NeuronArray
         val weightedInputs = array.inputs.clone()

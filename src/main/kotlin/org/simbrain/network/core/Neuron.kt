@@ -125,7 +125,7 @@ class Neuron : LocatableModel, EditableObject, AttributeContainer {
      * potential at time t+1. True on t+1 in that case. Always false for
      * non-spiking neuron update rules.
      */
-    context(Network)
+    context(network: Network)
     var isSpike: Boolean
         get() = (dataHolder as? SpikingScalarData)?.spiked ?: false
         set(spike) {
@@ -269,7 +269,7 @@ class Neuron : LocatableModel, EditableObject, AttributeContainer {
         }
     }
 
-    context(Network)
+    context(network: Network)
     override fun accumulateInputs() {
         accumulateFanInInputs()
         addInputValue(bias)
@@ -279,7 +279,7 @@ class Neuron : LocatableModel, EditableObject, AttributeContainer {
      * Accumulate only fanIn (synapse) inputs without adding bias.
      * Used when bias is already added via NeuronCollection.accumulateInputs().
      */
-    context(Network)
+    context(network: Network)
     fun accumulateFanInInputs() {
         addInputValue(updateRule.synapticInput(this, dataHolder, updateFanInPSRs()))
         accumulateGapJunctionCurrents()
@@ -289,7 +289,7 @@ class Neuron : LocatableModel, EditableObject, AttributeContainer {
      * Updates each incoming synapse's post-synaptic response and returns their sum ([weightedInputs]) in the same
      * pass, so each synapse is visited once per update.
      */
-    context(Network)
+    context(network: Network)
     private fun updateFanInPSRs(): Double {
         val synapses = fanIn
         var sum = 0.0
@@ -325,7 +325,7 @@ class Neuron : LocatableModel, EditableObject, AttributeContainer {
         gapJunctions.remove(junction)
     }
 
-    context(Network)
+    context(network: Network)
     override fun update() {
         if (isSpike) {
             isSpike = false
@@ -600,7 +600,7 @@ class Neuron : LocatableModel, EditableObject, AttributeContainer {
     /**
      * Randomize all synapses that attach to this neuron.
      */
-    context(Network)
+    context(network: Network)
     fun randomizeFanOut() {
         for (synapse in fanOut.values) {
             synapse.randomize()

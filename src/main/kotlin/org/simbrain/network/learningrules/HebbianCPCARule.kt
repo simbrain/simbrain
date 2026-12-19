@@ -77,7 +77,7 @@ class HebbianCPCARule : SynapseUpdateRule<EmptyScalarData, EmptyMatrixData>() {
         return learningRule
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(synapse: Synapse, data: EmptyScalarData) {
         // Updates the synapse (see equation 4.18 in O'Reilly and Munakata).
 
@@ -94,7 +94,7 @@ class HebbianCPCARule : SynapseUpdateRule<EmptyScalarData, EmptyMatrixData>() {
     }
 
     // Note: This function has not been tested.
-    context(Network)
+    context(network: Network)
     override fun apply(connector: Connector, dataHolder: EmptyMatrixData) {
         if (connector is WeightMatrix) {
             val wm = connector.weights

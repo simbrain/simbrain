@@ -702,7 +702,7 @@ fun createDropdownButton(icon: Icon, actions: List<Action>, toolTip: String? = n
     return button
 }
 
-context(SimbrainDesktop)
+context(simbrainDesktop: SimbrainDesktop)
 suspend inline fun <reified T : DesktopComponent<*>> WorkspaceComponent.getDesktopComponentAs(): T {
-    return getDesktopComponent(this) as T
+    return simbrainDesktop.getDesktopComponent(this) as T
 }

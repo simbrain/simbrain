@@ -230,7 +230,7 @@ fun LinkedHashSet<Layer>.getAllOutgoingSynapseGroups() = filterIsInstance<Neuron
  * (Optionally) records probes of weights, biases, inputs, and activations at key stages of processing.
  *
  */
-context(Network)
+context(network: Network)
 fun LinkedHashSet<Layer>.forwardPass(inputValues: List<Matrix>, inputLayers: List<Layer>, probe: StructuredProbe? = null) {
 
     val probeContext = probe?.createMapProbe("forwardPass")
@@ -341,7 +341,7 @@ fun LinkedHashSet<Layer>.forwardPass(inputValues: List<Matrix>, inputLayers: Lis
  *
  * Returns a scalar error used in the GUI when training.
  */
-context(Network)
+context(network: Network)
 fun LinkedHashSet<Layer>.accumulateBackprop(
     inputLayers: List<Layer>,
     targetValues: Matrix,
@@ -373,7 +373,7 @@ fun LinkedHashSet<Layer>.accumulateBackprop(
  * source activations. [processedErrors], when supplied, collects each layer's post-derivative error
  * signal, which is what a recurrent connection's delta is built from.
  */
-context(Network)
+context(network: Network)
 private fun LinkedHashSet<Layer>.backwardSweep(
     targetValues: Matrix,
     outputLayer: Layer,
@@ -502,7 +502,7 @@ private class TimestepSnapshot(val inputs: Matrix, val activations: Matrix)
  *
  * Returns the loss summed over the window.
  */
-context(Network)
+context(network: Network)
 fun LinkedHashSet<Layer>.accumulateBPTT(
     inputLayer: Layer,
     outputLayer: Layer,
@@ -654,7 +654,7 @@ fun getConnectorChain(start: Layer, end: Layer): List<Connector> {
 /**
  * Print debugging info for a list of weight matrices.
  */
-context(Network)
+context(network: Network)
 fun List<WeightMatrix>.printActivationsAndWeights(showWeights: Boolean = false) {
     println(first().source)
     for (wm in this) {

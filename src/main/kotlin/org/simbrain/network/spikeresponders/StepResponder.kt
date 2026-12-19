@@ -24,7 +24,7 @@ class StepResponder(
      * matrix can sum it from the weights of the responding sources. Spike probabilities draw per synapse, so they
      * take the full [apply].
      */
-    context(Network)
+    context(network: Network)
     override fun sourceFactors(connector: WeightMatrix): DoubleArray? {
         if (useSpikeProbability) return null
         val lastSpikeTimes = ((connector.source as? NeuronArray)?.dataHolder as? SpikingMatrixData)?.lastSpikeTimes
@@ -33,10 +33,10 @@ class StepResponder(
     }
 
     /** Whether a source that last spiked at [lastSpikeTime] is still within its response window. */
-    context(Network)
-    private fun isResponding(lastSpikeTime: Double) = lastSpikeTime + responseDuration * timeStep >= time
+    context(network: Network)
+    private fun isResponding(lastSpikeTime: Double) = lastSpikeTime + responseDuration * network.timeStep >= network.time
 
-    context(Network)
+    context(network: Network)
     override fun apply(connector: Connector, responderData: MatrixDataHolder) {
         val weightMatrix = connector as WeightMatrix
         val lastSpikeTimes = ((weightMatrix.source as NeuronArray).dataHolder as SpikingMatrixData).lastSpikeTimes
@@ -54,7 +54,7 @@ class StepResponder(
         }
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(synapse: Synapse, responderData: ScalarDataHolder) {
         if (isResponding(synapse.source.lastSpikeTime) && spikeGetsThrough(synapse)) {
             synapse.rawPSR = synapse.strength

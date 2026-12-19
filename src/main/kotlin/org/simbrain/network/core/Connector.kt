@@ -29,7 +29,7 @@ abstract class Connector(var source: Layer, var target: Layer) : NetworkModel(),
         return psrMatrix.rowSums()
     }
 
-    context(Network)
+    context(network: Network)
     abstract fun updatePSR()
 
     override suspend fun delete(): List<NetworkModel> {

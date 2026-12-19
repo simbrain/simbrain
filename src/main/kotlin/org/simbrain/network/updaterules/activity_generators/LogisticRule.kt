@@ -50,7 +50,7 @@ class LogisticRule : NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>, Activit
         return ln
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: EmptyScalarData) {
         // TODO: Note that the inputs have to be within the neuron's bounds for
         // behavior to be reasonable.

@@ -152,7 +152,7 @@ class PfisterGerstner2006Rule : SynapseUpdateRule<EmptyScalarData, EmptyMatrixDa
         }
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(synapse: Synapse, data: EmptyScalarData) {
         val preSpiked = synapse.source.isSpike
         val postSpiked = synapse.target.isSpike
@@ -167,15 +167,15 @@ class PfisterGerstner2006Rule : SynapseUpdateRule<EmptyScalarData, EmptyMatrixDa
             r1 = 1.0
             r2 = 1.0
         } else {
-            r1 -= r1 * tauPlusMult * timeStep
-            r2 -= r2 * tauXMult * timeStep
+            r1 -= r1 * tauPlusMult * network.timeStep
+            r2 -= r2 * tauXMult * network.timeStep
         }
         if (postSpiked) {
             o1 = 1.0
             o2 = 1.0
         } else {
-            o1 -= o1 * tauNegMult * timeStep
-            o2 -= o2 * tauYMult * timeStep
+            o1 -= o1 * tauNegMult * network.timeStep
+            o2 -= o2 * tauYMult * network.timeStep
         }
 
         // Update efficacy if a pre or post spike occurred.
@@ -191,7 +191,7 @@ class PfisterGerstner2006Rule : SynapseUpdateRule<EmptyScalarData, EmptyMatrixDa
     // Note: This function has not been tested.
     // Note: Matrix implementation requires managing trace matrices for each connection
     // This is computationally intensive but doable for moderate sized networks
-    context(Network)
+    context(network: Network)
     override fun apply(connector: Connector, dataHolder: EmptyMatrixData) {
         val weightMatrix = connector as? WeightMatrix ?: return
         val sourceNeuronArray = weightMatrix.source as? NeuronArray ?: return

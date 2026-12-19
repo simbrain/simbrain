@@ -17,14 +17,14 @@ import javax.swing.*
 /**
  * Creates a training dialog for a [ConvolutionalNeuralNetwork], analogous to [getSupervisedTrainingDialog].
  */
-context(NetworkPanel)
+context(networkPanel: NetworkPanel)
 fun ConvolutionalNeuralNetwork.getCnnTrainingDialog(): StandardDialog {
     val cnnNetwork = this
-    val trainer = CnnTrainer(this@NetworkPanel.network, cnnNetwork.inputTensorLayer, cnnNetwork.outputArray, cnnNetwork.trainerConfig).apply {
+    val trainer = CnnTrainer(networkPanel.network, cnnNetwork.inputTensorLayer, cnnNetwork.outputArray, cnnNetwork.trainerConfig).apply {
         trainingData = cnnNetwork.trainingSet
         testingData = cnnNetwork.testingSet
     }
-    val parentWindow = SwingUtilities.getWindowAncestor(this@NetworkPanel)
+    val parentWindow = SwingUtilities.getWindowAncestor(networkPanel)
     return StandardDialog(parentWindow as? JFrame, "Train CNN").apply {
 
         isModal = true

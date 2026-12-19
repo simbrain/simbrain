@@ -326,20 +326,20 @@ fun SimbrainDesktop.createControlPanel(name: String, x: Int, y: Int, config: Con
         }
 }
 
-context(SimbrainDesktop)
+context(simbrainDesktop: SimbrainDesktop)
 suspend fun OdorWorldComponent.scale(scale: Double) {
-    (getDesktopComponent(this) as? OdorWorldDesktopComponent)?.worldPanel?.scalingFactor = scale
+    (simbrainDesktop.getDesktopComponent(this) as? OdorWorldDesktopComponent)?.worldPanel?.scalingFactor = scale
 }
 
-context(SimbrainDesktop)
+context(simbrainDesktop: SimbrainDesktop)
 suspend fun getNetworkPanel(component: NetworkComponent): NetworkPanel {
-    val desktopComponent = getDesktopComponent(component) as NetworkDesktopComponent
+    val desktopComponent = simbrainDesktop.getDesktopComponent(component) as NetworkDesktopComponent
     return desktopComponent.networkPanel
 }
 
-context(SimbrainDesktop)
+context(simbrainDesktop: SimbrainDesktop)
 suspend fun getOdorWorldPanel(component: OdorWorldComponent): OdorWorldPanel {
-    val desktopComponent = getDesktopComponent(component) as OdorWorldDesktopComponent
+    val desktopComponent = simbrainDesktop.getDesktopComponent(component) as OdorWorldDesktopComponent
     return desktopComponent.worldPanel
 }
 

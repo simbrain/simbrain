@@ -226,10 +226,10 @@ fun rowCountMismatch(training: DataSetPanel, testing: DataSetPanel): String? {
 /**
  * Generic training dialog for supervised learning.
  */
-context(NetworkPanel)
+context(networkPanel: NetworkPanel)
 fun SupervisedNetwork.getSupervisedTrainingDialog(): StandardDialog {
     val supervisedNetwork = this
-    val parentWindow = SwingUtilities.getWindowAncestor(this@NetworkPanel)
+    val parentWindow = SwingUtilities.getWindowAncestor(networkPanel)
     return StandardDialog(parentWindow as? JFrame, "Train network").apply {
 
         isModal = true
@@ -247,13 +247,13 @@ fun SupervisedNetwork.getSupervisedTrainingDialog(): StandardDialog {
         // Run training algorithm
         val runControls = JPanel()
         runControls.layout = MigLayout("ins 0, gap 0px 8px")
-        val trainer = supervisedNetwork.createTrainer(network)
-        val trainerControls = trainer.createControls(this@NetworkPanel)
+        val trainer = supervisedNetwork.createTrainer(networkPanel.network)
+        val trainerControls = trainer.createControls(networkPanel)
 
         suspend fun DataSetPanel.commonApplyAction(selectedRow: Int) {
-            with(network) {
+            with(networkPanel.network) {
                 inputLayer.setActivations(inputDataFrame.getRow<Double>(selectedRow).toDoubleArray())
-                this@SupervisedNetwork.forwardPass()
+                this@getSupervisedTrainingDialog.forwardPass()
                 trainerConfig.lossFunction.scalarLoss(
                     outputLayer.activations,
                     targetDataFrame.getRow<Double>(selectedRow).toDoubleArray().toColumnVector()
@@ -335,9 +335,9 @@ fun SupervisedNetwork.getSupervisedTrainingDialog(): StandardDialog {
     }
 }
 
-context(NetworkPanel)
+context(networkPanel: NetworkPanel)
 fun getUnsupervisedTrainingPanel(unsupervisedNetwork: UnsupervisedNetwork, trainAction: context(Network)() -> Unit = {}): StandardDialog {
-    val parentWindow = SwingUtilities.getWindowAncestor(this@NetworkPanel)
+    val parentWindow = SwingUtilities.getWindowAncestor(networkPanel)
     return StandardDialog(parentWindow as? JFrame, "Train network").apply dialog@ {
 
         isModal = true
@@ -357,7 +357,7 @@ fun getUnsupervisedTrainingPanel(unsupervisedNetwork: UnsupervisedNetwork, train
             description = "Iterate training once",
             iconPath = "menu_icons/Step.png",
         ) {
-            with(network) {
+            with(networkPanel.network) {
                 UnsavedChanges.mark()
                 launch {
                     trainer.events.beginTraining.fire()
@@ -380,7 +380,7 @@ fun getUnsupervisedTrainingPanel(unsupervisedNetwork: UnsupervisedNetwork, train
                 iconPath = "menu_icons/Play.png",
             ) {
                 UnsavedChanges.mark()
-                with(network) {
+                with(networkPanel.network) {
                     trainingJob = launch {
                         trainer.startTraining(unsupervisedNetwork)
                     }
@@ -391,7 +391,7 @@ fun getUnsupervisedTrainingPanel(unsupervisedNetwork: UnsupervisedNetwork, train
                 description = "Stop training algorithm",
                 iconPath = "menu_icons/Stop.png",
             ) {
-                launch {
+                networkPanel.launch {
                     trainer.stopTraining()
                 }
                 trainingJob?.cancel()
@@ -478,7 +478,7 @@ fun getUnsupervisedTrainingPanel(unsupervisedNetwork: UnsupervisedNetwork, train
                 toolbar.add(
                     table.createApplyAction("Apply inputs") {
                         unsupervisedNetwork.inputLayer.setActivations(dataFrame.getRow<Double>(it).toDoubleArray())
-                        trainAction(network)
+                        trainAction(networkPanel.network)
                         if (advanceRowCheckbox.isSelected) {
                             incrementSelectedRow()
                         }
@@ -523,7 +523,7 @@ fun getUnsupervisedTrainingPanel(unsupervisedNetwork: UnsupervisedNetwork, train
     }
 }
 
-context(NetworkPanel)
+context(networkPanel: NetworkPanel)
 fun UnsupervisedNetwork.makeTrainerPanel(): StandardDialog = getUnsupervisedTrainingPanel(this) {
     this.trainOnCurrentPattern()
 }
@@ -539,7 +539,7 @@ fun main() {
     BackpropNetworkNode(np, result).propertyDialog.display()
 }
 
-context(Network)
+context(network: Network)
 fun UnsupervisedNetwork.createTrainOnPatternAction() = createAction(
     name = "Train on current pattern...",
     description = "Train network on current pattern for specified number of iterations.",
@@ -553,8 +553,8 @@ fun UnsupervisedNetwork.createTrainOnPatternAction() = createAction(
     }
 }
 
-context(NetworkPanel)
-fun UnsupervisedNetwork.createTrainOnceOnPatternAction() = createAction(
+context(networkPanel: NetworkPanel)
+fun UnsupervisedNetwork.createTrainOnceOnPatternAction() = networkPanel.createAction(
     name = "Train once on current pattern",
     description = "Train network for one iteration on current pattern.",
     keyboardShortcut = KeyCombination('T')

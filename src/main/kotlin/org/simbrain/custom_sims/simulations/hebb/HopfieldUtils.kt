@@ -133,7 +133,7 @@ suspend fun runCapacityTests(
 
 }
 
-context(SimulationScope)
+context(simulationScope: SimulationScope)
 fun ControlPanelKt.createHopfieldTestPane(
     config: HopfieldTestConfig,
     isDiscreteHopfield: Boolean
@@ -172,8 +172,8 @@ fun ControlPanelKt.createHopfieldTestPane(
             add("% pattern remembered")
             if (patternTestConfig.forgetting) add("% pattern remembered (with forgetting)")
         }
-        val plot = workspace.getComponent("Memory") as TimeSeriesPlotComponent?
-            ?: addTimeSeriesComponent("Memory", seriesNames).apply {
+        val plot = simulationScope.workspace.getComponent("Memory") as TimeSeriesPlotComponent?
+            ?: simulationScope.addTimeSeriesComponent("Memory", seriesNames).apply {
                 model.isAutoRange = false
                 model.rangeUpperBound = 105.0
                 model.rangeLowerBound = -5.0

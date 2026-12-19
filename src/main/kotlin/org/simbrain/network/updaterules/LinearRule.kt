@@ -83,12 +83,12 @@ open class LinearRule : NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>(), Di
      */
     override var addNoise = false
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: EmptyScalarData) {
         neuron.activation = linearRule(neuron.input)
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(layer: Layer, dataHolder: EmptyMatrixData) {
         layer.activations.copyFrom(layer.inputs.applyFunction(::linearRule))
     }

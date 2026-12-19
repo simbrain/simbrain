@@ -36,13 +36,13 @@ abstract class NetworkModel {
     /**
      * First pass of updating. Generally a "weighted input".
      */
-    context(Network)
+    context(network: Network)
     open fun accumulateInputs() {}
 
     /**
      * Update the state of the model, based in part on weighted inputs set in [.updateInputs]
      */
-    context(Network)
+    context(network: Network)
     open fun update() {}
 
     /**
@@ -83,7 +83,7 @@ abstract class NetworkModel {
      * Override if there are cases where a model should not be added after creation, e.g. if it is a
      * duplicate of an existing model. Currently only used by [org.simbrain.network.groups.NeuronCollection]
      */
-    context(Network)
+    context(network: Network)
     open fun shouldAdd(): Boolean {
         return true
     }

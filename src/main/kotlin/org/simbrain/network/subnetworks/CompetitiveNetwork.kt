@@ -128,23 +128,23 @@ class CompetitiveNetwork : Subnetwork, UnsupervisedNetwork {
     @XStreamConstructor
     constructor() : super()
 
-    context(Network) override fun trainOnInputData() {
+    context(network: Network) override fun trainOnInputData() {
         trainingData.forEach { row ->
             inputLayer.activationArray = row.toDoubleArray()
             trainOnCurrentPattern()
         }
     }
 
-    context(Network) override fun trainOnCurrentPattern() {
+    context(network: Network) override fun trainOnCurrentPattern() {
         this.update()
     }
 
-    context(Network)
+    context(network: Network)
     override fun accumulateInputs() {
         inputLayer.accumulateInputs()
     }
 
-    context(Network)
+    context(network: Network)
     override fun update() {
         // Update input neurons explicitly (NeuronCollection.update() is a no-op)
         inputLayer.neuronList.forEach { it.accumulateFanInInputs() }
@@ -157,7 +157,7 @@ class CompetitiveNetwork : Subnetwork, UnsupervisedNetwork {
     /**
      * Core competitive update logic. Finds winner, updates activations and weights.
      */
-    context(Network)
+    context(network: Network)
     private fun updateCompetitive() {
         val neuronList = competitive.neuronList
 

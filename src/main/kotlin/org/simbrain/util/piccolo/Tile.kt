@@ -56,12 +56,11 @@ class Tile(@XStreamAsAttribute @UserParameter(label = "ID", order = 0, displayOn
 /**
  * A temporary data structure to associate a tile with location information during collision detection.
  */
-context(TileMap)
-class TileInstance(val tile: Tile, val gridCoordinate: GridCoordinate): Bounded {
-    val pixelCoordinate = gridCoordinate.toPixelCoordinate()
+class TileInstance(val tile: Tile, val gridCoordinate: GridCoordinate, tileMap: TileMap): Bounded {
+    val pixelCoordinate = with(tileMap) { gridCoordinate.toPixelCoordinate() }
     override val x by pixelCoordinate::x
     override val y by pixelCoordinate::y
     override val location = point(x, y)
-    override val width = tileWidth.toDouble()
-    override val height = tileHeight.toDouble()
+    override val width = tileMap.tileWidth.toDouble()
+    override val height = tileMap.tileHeight.toDouble()
 }

@@ -34,15 +34,15 @@ open class SpikingMatrixData(val size: Int) : MatrixDataHolder {
         lastSpikeTimes.copyInto(toCopy.lastSpikeTimes)
     }
 
-    context(Network)
+    context(network: Network)
     fun setHasSpiked(i: Int, hasSpiked: Boolean) {
         spikes[i] = hasSpiked
         if (hasSpiked) {
-            lastSpikeTimes[i] = time
+            lastSpikeTimes[i] = network.time
         }
     }
 
-    context(Network)
+    context(network: Network)
     fun setHasSpiked(spikes: BooleanArray) {
         spikes.forEachIndexed { index, hasSpiked -> setHasSpiked(index, hasSpiked) }
     }
@@ -84,11 +84,11 @@ open class SpikingScalarData(
     /**
      * Indicate a spike occurred, and if it has, set the last spike time.
      */
-    context(Network)
+    context(network: Network)
     fun setHasSpiked(hasSpiked: Boolean) {
         spiked = hasSpiked
         if (spiked) {
-            lastSpikeTime = time
+            lastSpikeTime = network.time
         }
     }
 

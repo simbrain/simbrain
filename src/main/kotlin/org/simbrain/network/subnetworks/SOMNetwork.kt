@@ -124,12 +124,12 @@ class SOMNetwork : Subnetwork, UnsupervisedNetwork {
     @XStreamConstructor
     constructor() : super()
 
-    context(Network)
+    context(network: Network)
     override fun accumulateInputs() {
         inputLayer.accumulateInputs()
     }
 
-    context(Network) override fun update() {
+    context(network: Network) override fun update() {
         // Update input neurons explicitly (NeuronCollection.update() is a no-op)
         inputLayer.neuronList.forEach { it.accumulateFanInInputs() }
         inputLayer.neuronList.forEach { it.update() }
@@ -141,7 +141,7 @@ class SOMNetwork : Subnetwork, UnsupervisedNetwork {
     /**
      * Core SOM update logic. Finds winner by Euclidean distance, updates neighborhood weights.
      */
-    context(Network)
+    context(network: Network)
     private fun updateSOM() {
         val neuronList = som.neuronList
         winDistance = Double.POSITIVE_INFINITY
@@ -249,14 +249,14 @@ class SOMNetwork : Subnetwork, UnsupervisedNetwork {
         events.customInfoUpdated.fire()
     }
 
-    context(Network) override fun trainOnInputData() {
+    context(network: Network) override fun trainOnInputData() {
         trainingData.forEach { row ->
             inputLayer.activationArray = row.toDoubleArray()
             trainOnCurrentPattern()
         }
     }
 
-    context(Network) override fun trainOnCurrentPattern() {
+    context(network: Network) override fun trainOnCurrentPattern() {
         this.update()
     }
 

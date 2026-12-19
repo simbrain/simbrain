@@ -178,12 +178,12 @@ class BPTTNetwork : FeedForward, SupervisedNetwork {
         events.displayDataUpdated.fire()
     }
 
-    context(Network)
+    context(network: Network)
     override fun accumulateInputs() {
         inputLayer.accumulateInputs()
     }
 
-    context(Network)
+    context(network: Network)
     override fun update() {
         forwardPass()
     }
@@ -197,7 +197,7 @@ class BPTTNetwork : FeedForward, SupervisedNetwork {
      * does not come this way: [org.simbrain.network.trainers.accumulateBPTT] drives the layers directly
      * and publishes its window in one go.
      */
-    context(Network)
+    context(network: Network)
     override fun forwardPass() {
         layers.forwardPass(listOf(inputLayer.activations), listOf(inputLayer))
         if (unrolledView) recordTimestep()

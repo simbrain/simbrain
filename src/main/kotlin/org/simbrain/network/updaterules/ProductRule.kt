@@ -32,7 +32,7 @@ class ProductRule : LinearRule() {
     }
 
     /** The product of the incoming activations, or of the post-synaptic responses with [useWeights]. */
-    context(Network)
+    context(network: Network)
     override fun synapticInput(neuron: Neuron, data: EmptyScalarData, psrSum: Double): Double {
         // Special case of isolated neuron
         if (neuron.fanIn.size == 0) {
@@ -51,7 +51,7 @@ class ProductRule : LinearRule() {
         return `val`
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: EmptyScalarData) {
         var `val` = neuron.input
 

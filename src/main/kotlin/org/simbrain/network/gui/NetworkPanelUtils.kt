@@ -29,7 +29,7 @@ fun NetworkPanel.createConditionallyEnabledAction(
     keyboardShortcuts = keyboardShortcuts,
     initBlock = {
         fun updateAction() {
-            isEnabled = this@NetworkPanel.enablingCondition()
+            isEnabled = this@createConditionallyEnabledAction.enablingCondition()
         }
         updateAction()
         selectionManager.events.selection.on(Dispatchers.Swing) { _, _ -> updateAction() }

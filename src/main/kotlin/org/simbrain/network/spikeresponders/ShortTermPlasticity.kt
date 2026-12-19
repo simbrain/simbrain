@@ -101,23 +101,23 @@ class ShortTermPlasticity : SpikeResponder() {
             return "Short-term plasticity"
         }
 
-    context(Network)
+    context(network: Network)
     override fun apply(synapse: Synapse, responderData: ScalarDataHolder) {
         val udfData = responderData as STPScalarData
         val spiked = synapse.source.isSpike && spikeGetsThrough(synapse)
         if (spiked) {
-            udfData.update(time, U, D, F)
+            udfData.update(network.time, U, D, F)
         }
         val jumpHeight = udfData.R * synapse.strength * udfData.u
         synapse.rawPSR = when (val sr = spikeResponderLocal) {
             // The spike has passed this responder's probability; the inner responder only shapes the response
-            is JumpAndDecay -> sr.jumpAndDecay(spiked, synapse.rawPSR, jumpHeight, timeStep)
+            is JumpAndDecay -> sr.jumpAndDecay(spiked, synapse.rawPSR, jumpHeight, network.timeStep)
             else -> throw IllegalStateException("STP can only be used with JumpAndDecay")
         }
 
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(connector: Connector, responderData: MatrixDataHolder) {
         val wm = connector as WeightMatrix
         val na = connector.source as NeuronArray
@@ -129,12 +129,12 @@ class ShortTermPlasticity : SpikeResponder() {
                 for (j in 0 until wm.weights.ncol()) {
                     val spiked = spikeData.spikes[j] && spikeGetsThroughInOrder()
                     if (spiked) {
-                        stpData.updateSingle(i, j, time, U, D, F)
+                        stpData.updateSingle(i, j, network.time, U, D, F)
                     }
                     val jumpHeight = stpData.R[i, j] * wm.weights[i, j] * stpData.u[i, j]
                     psrMatrix.set(
                         i, j, when (val sr = spikeResponderLocal) {
-                            is JumpAndDecay -> sr.jumpAndDecay(spiked, psrMatrix[i, j], jumpHeight, timeStep)
+                            is JumpAndDecay -> sr.jumpAndDecay(spiked, psrMatrix[i, j], jumpHeight, network.timeStep)
                             else -> throw IllegalStateException("STP can only be used with JumpAndDecay")
                         })
                 }

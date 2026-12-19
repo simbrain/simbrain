@@ -81,7 +81,7 @@ class Hopfield : Subnetwork, UnsupervisedNetwork {
     @XStreamConstructor
     constructor(): super()
 
-    context(Network) override fun trainOnInputData() {
+    context(network: Network) override fun trainOnInputData() {
         trainingData.forEach { row ->
             neuronGroup.activationArray = row.toDoubleArray()
             trainOnCurrentPattern()
@@ -93,12 +93,12 @@ class Hopfield : Subnetwork, UnsupervisedNetwork {
         weightMatrix.events.updated.fire()
     }
 
-    context(Network)
+    context(network: Network)
     override fun accumulateInputs() {
         neuronGroup.accumulateInputs()
     }
 
-    context(Network)
+    context(network: Network)
     override fun update() {
         updateFunc.update(this)
         updateStateInfoText()
@@ -120,7 +120,7 @@ class Hopfield : Subnetwork, UnsupervisedNetwork {
         events.customInfoUpdated.fire()
     }
 
-    context(Network)
+    context(network: Network)
     override fun trainOnCurrentPattern() {
         weightMatrix.setMatrixValues(
             neuronGroup.activations
@@ -175,7 +175,7 @@ class Hopfield : Subnetwork, UnsupervisedNetwork {
             /**
              * Update a single randomly chosen neuron
              */
-            context(Network)
+            context(network: Network)
             override fun update(hop: Hopfield) {
                 val randomIndex = (0 until hop.neuronGroup.size).random()
                 hop.neuronGroup.neuronList[randomIndex].activation = hop.weightMatrix.weights
@@ -192,7 +192,7 @@ class Hopfield : Subnetwork, UnsupervisedNetwork {
             /**
              * Sequential update of neurons (same sequence every time)
              */
-            context(Network)
+            context(network: Network)
             override fun update(hop: Hopfield) {
                 (0 until hop.neuronGroup.size).forEach {
                     hop.neuronGroup.neuronList[it].activation = hop.weightMatrix.weights
@@ -208,7 +208,7 @@ class Hopfield : Subnetwork, UnsupervisedNetwork {
             }
         },
         SYNC {
-            context(Network)
+            context(network: Network)
             override fun update(hop: Hopfield) {
                 hop.neuronGroup.setActivations(
                     hop.weightMatrix.weights
@@ -223,7 +223,7 @@ class Hopfield : Subnetwork, UnsupervisedNetwork {
             }
         };
 
-        context(Network)
+        context(network: Network)
         abstract fun update(hop: Hopfield)
     }
 

@@ -43,7 +43,7 @@ open class SpikingThresholdRule : SpikingNeuronUpdateRule<SpikingScalarData, Spi
         return neuron
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(layer: Layer, dataHolder: SpikingMatrixData) {
         for (i in 0 until layer.size) {
             if (spikingThresholdRule(layer.inputs[i, 0])) {
@@ -56,7 +56,7 @@ open class SpikingThresholdRule : SpikingNeuronUpdateRule<SpikingScalarData, Spi
         }
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: SpikingScalarData) {
         if (spikingThresholdRule(neuron.input)) {
             neuron.isSpike = true

@@ -52,10 +52,10 @@ class AdditiveRule : NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>(), Noisy
         return an
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: EmptyScalarData) {
 
-        neuron.activation += timeStep * (-neuron.activation / resistance + neuron.input)
+        neuron.activation += network.timeStep * (-neuron.activation / resistance + neuron.input)
 
         if (addNoise) {
             neuron.activation += noiseGenerator.sampleDouble()

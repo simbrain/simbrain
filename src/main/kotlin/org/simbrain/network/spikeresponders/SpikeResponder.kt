@@ -53,13 +53,13 @@ abstract class SpikeResponder : CopyableObject {
      * response rule.
      * @param responderData data holder for spike responder
      */
-    context(Network)
+    context(network: Network)
     abstract fun apply(synapse: Synapse, responderData: ScalarDataHolder)
 
     /**
      * Override to define a spike responder for matrix data.
      */
-    context(Network)
+    context(network: Network)
     open fun apply(connector: Connector, responderData: MatrixDataHolder) {}
 
     /**
@@ -69,7 +69,7 @@ abstract class SpikeResponder : CopyableObject {
      * of its PSR matrix. Called once per update of the weight matrix, so a responder may advance per-source state
      * here. Null, the default, means [apply] writes the PSR matrix.
      */
-    context(Network)
+    context(network: Network)
     open fun sourceFactors(connector: WeightMatrix): DoubleArray? = null
 
     /**
@@ -77,14 +77,14 @@ abstract class SpikeResponder : CopyableObject {
      * seed, the synapse's id, this responder's type and the iteration, so free synapses, which update in parallel,
      * get the same draws whatever order they update in.
      */
-    context(Network)
+    context(network: Network)
     fun spikeGetsThrough(synapse: Synapse): Boolean {
         if (!useSpikeProbability) return true
         val draw = keyedUnitDouble(
-            randomSeed,
+            network.randomSeed,
             (synapse.id?.hashCode() ?: 0).toLong(),
             javaClass.name.hashCode().toLong(),
-            iterations
+            network.iterations
         )
         return draw < spikeProbability
     }
@@ -93,10 +93,10 @@ abstract class SpikeResponder : CopyableObject {
      * Whether a spike gets through a weight matrix entry, given [spikeProbability]. Weight matrices update serially,
      * so the draw comes from the network's generator in the order entries are visited.
      */
-    context(Network)
+    context(network: Network)
     fun spikeGetsThroughInOrder(): Boolean {
         if (!useSpikeProbability) return true
-        return synchronized(random) { random.nextDouble() } < spikeProbability
+        return synchronized(network.random) { network.random.nextDouble() } < spikeProbability
     }
 
     /**

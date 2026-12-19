@@ -721,7 +721,7 @@ class TinyLanguageModel @XStreamConstructor constructor() : GenerativeModel(), N
         else tokens.copyOfRange(tokens.size - config.contextSize, tokens.size)
     }
 
-    context(Network)
+    context(network: Network)
     /** A walk in progress absorbs the iteration: finish to the clean boundary now, generate next tick. */
     override fun update() {
         if (stepWalkInProgress) {

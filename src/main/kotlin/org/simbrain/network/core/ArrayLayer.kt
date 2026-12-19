@@ -32,7 +32,7 @@ abstract class ArrayLayer(
 
     override val size: Int get() = inputs.size().toInt()
 
-    context(Network)
+    context(network: Network)
     override fun accumulateInputs() {
         super.accumulateInputs()
         val wtdInputs = Matrix(size, 1)

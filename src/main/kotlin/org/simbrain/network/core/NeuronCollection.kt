@@ -302,7 +302,7 @@ class NeuronCollection : Layer, CopyableObject {
         }
     }
 
-    context(Network)
+    context(network: Network)
     fun randomizeOutgoingWeights() {
         for (neuron in neuronList) {
             neuron.randomizeFanOut()
@@ -329,7 +329,7 @@ class NeuronCollection : Layer, CopyableObject {
 
     // Accumulate inputs
 
-    context(Network)
+    context(network: Network)
     override fun accumulateInputs() {
         super.accumulateInputs()
         val wtdInputs = DoubleArray(size)
@@ -340,7 +340,7 @@ class NeuronCollection : Layer, CopyableObject {
         addInputs(wtdInputs)
 
         // Only add bias if individual neurons are not being updated separately
-        val freeNeuronsInNetwork = getModels<Neuron>()
+        val freeNeuronsInNetwork = network.getModels<Neuron>()
         val hasDuplicateNeurons = neuronList.any { neuron -> freeNeuronsInNetwork.contains(neuron) }
         if (!hasDuplicateNeurons) {
             addInputs(biasArray)
@@ -500,10 +500,10 @@ class NeuronCollection : Layer, CopyableObject {
     val summedNeuronHash: Int
         get() = neuronList.stream().mapToInt { obj: Neuron -> obj.hashCode() }.sum()
 
-    context(Network)
+    context(network: Network)
     override fun shouldAdd(): Boolean {
         val hashCode = summedNeuronHash
-        for (other in getModels(NeuronCollection::class.java)) {
+        for (other in network.getModels(NeuronCollection::class.java)) {
             if (hashCode == other.summedNeuronHash) {
                 return false
             }

@@ -38,14 +38,14 @@ class ThresholdRule : NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>, Bounde
         return bn
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(layer: Layer, dataHolder: EmptyMatrixData) {
         for (i in 0 until layer.activations.nrow()) {
             layer.activations[i, 0] = thresholdRule(layer.inputs[i, 0])
         }
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: EmptyScalarData) {
         neuron.activation = thresholdRule(neuron.input)
     }

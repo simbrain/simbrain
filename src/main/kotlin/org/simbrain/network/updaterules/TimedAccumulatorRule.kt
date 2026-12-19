@@ -83,7 +83,7 @@ class TimedAccumulatorRule : SpikingThresholdRule() {
 
     override fun createScalarData() = TimedAccumulatorData()
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: SpikingScalarData) {
         val state = data as TimedAccumulatorData
         if (state.currentState >= 1) {

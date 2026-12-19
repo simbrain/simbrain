@@ -81,14 +81,14 @@ open class DecayRule : NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>(), Cli
      */
     override var lowerBound: Double = DEFAULT_FLOOR
 
-    context(Network)
+    context(network: Network)
     override fun apply(layer: Layer, dataHolder: EmptyMatrixData) {
         layer.activations.add(layer.inputs)
         layer.activations.applyFunctionInPlace(::decayRule)
         clip(layer.activations)
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: EmptyScalarData) {
         neuron.activation += neuron.input
         neuron.activation = decayRule(neuron.activation)

@@ -84,9 +84,9 @@ class ContinuousSigmoidalRule() : AbstractSigmoidalRule<ContinuousSigmoidalData,
      *
      * x_i(t + dt) = x_i(t) * (1 - a*dt/c) + (dt/c) * sum(w_ij * r_j(t))
      */
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: ContinuousSigmoidalData) {
-        val dt: Double = timeStep
+        val dt: Double = network.timeStep
 
         val inputTerm = if (addNoise) {
             dt / timeConstant * (neuron.input + noiseGenerator.sampleDouble())

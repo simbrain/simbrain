@@ -14,8 +14,8 @@ import kotlin.reflect.KMutableProperty0
  * This is useful when a mutation or construction step should act on one existing gene chosen
  * from a set of related genes.
  */
-context(Genotype)
-fun <P, G : Gene<*, P>> Chromosome<P, G>.sample() = this[random.nextInt(size)]
+context(genotype: Genotype)
+fun <P, G : Gene<*, P>> Chromosome<P, G>.sample() = this[genotype.random.nextInt(size)]
 
 /**
  * Return one random gene from the provided chromosomes, weighted by chromosome size.
@@ -24,7 +24,7 @@ fun <P, G : Gene<*, P>> Chromosome<P, G>.sample() = this[random.nextInt(size)]
  * possible choices because it contains more genes. Empty chromosomes are ignored. Throws if
  * all chromosomes are empty.
  */
-context(Genotype)
+context(genotype: Genotype)
 fun <P, G : Gene<*, P>> sampleFrom(vararg chromosomes: Chromosome<P, G>): G {
     val nonEmptyChromosomes = chromosomes.filter { it.isNotEmpty() }
     if (nonEmptyChromosomes.isEmpty()) {
@@ -32,7 +32,7 @@ fun <P, G : Gene<*, P>> sampleFrom(vararg chromosomes: Chromosome<P, G>): G {
     }
     val cumulativeIndices = nonEmptyChromosomes.map { it.size }.runningReduce { acc, size -> acc + size }
     val indexChromosomeMap = cumulativeIndices zip nonEmptyChromosomes
-    val index = random.nextInt(cumulativeIndices.last())
+    val index = genotype.random.nextInt(cumulativeIndices.last())
     return indexChromosomeMap.first { (ci) -> index < ci }.let { (ci, chromosome) ->
         val chromosomeIndex = index - (ci - chromosome.size)
         chromosome[chromosomeIndex]
@@ -49,7 +49,7 @@ fun <P, G : Gene<*, P>> sampleFrom(vararg chromosomes: Chromosome<P, G>): G {
  * the block itself adds exactly one gene per iteration.
  *
  */
-context(Genotype)
+context(genotype: Genotype)
 fun <P, G : Gene<*, P>> chromosome(repeat: Int = 0, block: Chromosome<P, G>.(index: Int) -> Unit = { }) =
     Chromosome<P, G>(
         listOf()
@@ -59,7 +59,7 @@ fun <P, G : Gene<*, P>> chromosome(repeat: Int = 0, block: Chromosome<P, G>.(ind
 /**
  * Express each gene in this chromosome using the given context.
  */
-context(Genotype)
+context(genotype: Genotype)
 suspend fun <C, P, G : Gene<C, P>> express(chromosome: Chromosome<P, G>, context: C): List<P> {
     return chromosome.map { it.express(context) }
 }
@@ -151,9 +151,9 @@ fun <T: Number> Random.mutateProperty(property: KMutableProperty0<T>, delta: T, 
 /**
  * Execute [block] with the given probability and return its result, otherwise return null.
  */
-context(Genotype)
+context(genotype: Genotype)
 fun <T> withProbability(probability: Double, block: () -> T): T? {
-    return if (random.nextDouble() < probability) {
+    return if (genotype.random.nextDouble() < probability) {
         block()
     } else {
         null

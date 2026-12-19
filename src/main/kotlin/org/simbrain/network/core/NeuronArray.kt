@@ -292,7 +292,7 @@ class NeuronArray(inputSize: Int) : ArrayLayer(inputSize), EditableObject, Attri
         incomingFlattenConnectors.remove(connector)
     }
 
-    context(Network)
+    context(network: Network)
     override fun accumulateInputs() {
         super.accumulateInputs()
         incomingFlattenConnectors.forEach { it.propagate() }
@@ -394,7 +394,7 @@ class NeuronArray(inputSize: Int) : ArrayLayer(inputSize), EditableObject, Attri
 
     }
 
-    context(Network)
+    context(network: Network)
     override fun update() {
         if (isClamped) {
             inputs.fill(0.0)

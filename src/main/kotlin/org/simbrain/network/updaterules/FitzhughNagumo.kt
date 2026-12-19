@@ -95,15 +95,15 @@ class FitzhughNagumo : SpikingNeuronUpdateRule<FitzHughData, FitzHughMatrixData>
         return copy
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: FitzHughData) {
-        val (spiked, v, w) = fitzhughNagumoRule(neuron.activation, data.w, neuron.input, timeStep)
+        val (spiked, v, w) = fitzhughNagumoRule(neuron.activation, data.w, neuron.input, network.timeStep)
         neuron.isSpike = spiked
         neuron.activation = v
         data.w = w
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(layer: Layer, dataHolder: FitzHughMatrixData) {
         if (layer is NeuronArray) {
             for (i in 0 until layer.size) {
@@ -111,7 +111,7 @@ class FitzhughNagumo : SpikingNeuronUpdateRule<FitzHughData, FitzHughMatrixData>
                     layer.activations.get(i, 0),
                     dataHolder.w[i],
                     layer.inputs.get(i, 0),
-                    timeStep
+                    network.timeStep
                 )
                 dataHolder.setHasSpiked(i, spiked)
                 layer.activations.set(i, 0, v)

@@ -46,7 +46,7 @@ fun updatingOrder(obj: NetworkModel): Int = when (obj) {
  *
  * @param neuronList the list of neurons to be updated
  */
-context(Network)
+context(network: Network)
 fun updateNeurons(neuronList: List<Neuron>) {
     // TODO: Update by priority if priority based update?
     neuronList.forEach { it.accumulateInputs() }
@@ -161,14 +161,14 @@ fun getNetworkXStream(): XStream {
     return xstream
 }
 
-context(Network)
+context(network: Network)
 @JvmOverloads
 fun connect(source: Neuron, target: Neuron, value: Double, lowerBound: Double = Synapse.DEFAULT_LOWER_BOUND, upperBound: Double = Synapse.DEFAULT_UPPER_BOUND): Synapse {
     val synapse = Synapse(source, target)
     synapse.forceSetStrength(value)
     synapse.lowerBound = lowerBound
     synapse.upperBound = upperBound
-    addNetworkModelAsync(synapse)
+    network.addNetworkModelAsync(synapse)
     return synapse
 }
 
@@ -336,16 +336,16 @@ fun NetworkModel.addToNetworkAsync(network: Network, usePlacementManager: Boolea
 suspend fun List<NetworkModel>.addToNetwork(network: Network, usePlacementManager: Boolean = true, useAutoAssignId: Boolean = true) = network.addNetworkModels(this, usePlacementManager, useAutoAssignId)
 fun List<NetworkModel>.addToNetworkAsync(network: Network, usePlacementManager: Boolean = true, useAutoAssignId: Boolean = true) = network.addNetworkModelsAsync(this, usePlacementManager, useAutoAssignId)
 
-context(Network) suspend fun <T: NetworkModel> T.addToNetwork(): T {
-    addNetworkModel(this)
+context(network: Network) suspend fun <T: NetworkModel> T.addToNetwork(): T {
+    network.addNetworkModel(this)
     return this
 }
-context(Network) fun NetworkModel.addToNetworkAsync() = addNetworkModelAsync(this)
-context(Network) suspend fun <T: NetworkModel> List<T>.addToNetwork(): List<T> {
-    addNetworkModels(this)
+context(network: Network) fun NetworkModel.addToNetworkAsync() = network.addNetworkModelAsync(this)
+context(network: Network) suspend fun <T: NetworkModel> List<T>.addToNetwork(): List<T> {
+    network.addNetworkModels(this)
     return this
 }
-context(Network) fun List<NetworkModel>.addToNetworkAsync() = addNetworkModelsAsync(this)
+context(network: Network) fun List<NetworkModel>.addToNetworkAsync() = network.addNetworkModelsAsync(this)
 
 /**
  * Returns the neuron in the provided list with the greatest net input or

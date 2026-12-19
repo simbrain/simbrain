@@ -127,7 +127,7 @@ class ConvolutionalNeuralNetwork(
     // removed by deleting the whole subnetwork.
     override val protectedChildModels: List<NetworkModel> get() = modelList.all
 
-    context(Network)
+    context(network: Network)
     override fun update() {
         // Forward through CNN tensor stages (TensorConnector.propagate + Tensor.update)
         for (i in tensorConnectors.indices) {

@@ -198,7 +198,7 @@ class SynapseGroup @JvmOverloads constructor(
         return source == target
     }
 
-    context(Network)
+    context(network: Network)
     override fun update() {
         learningSynapses.value.forEach { it.update() }
         events.updated.fire()

@@ -41,7 +41,7 @@ class WinnerTakeAllRule : NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>(), 
     )
     var randomProb = 0.1
 
-    context(Network) override fun apply(layer: Layer, dataHolder: EmptyMatrixData) {
+    context(network: Network) override fun apply(layer: Layer, dataHolder: EmptyMatrixData) {
         if (layer !is NeuronArray) return
 
         val inputs = layer.inputs
@@ -71,7 +71,7 @@ class WinnerTakeAllRule : NeuronUpdateRule<EmptyScalarData, EmptyMatrixData>(), 
         layer.setActivations(result)
     }
 
-    context(Network) override fun apply(neuron: Neuron, data: EmptyScalarData) {
+    context(network: Network) override fun apply(neuron: Neuron, data: EmptyScalarData) {
         throw UnsupportedOperationException("WinnerTakeAllRule does not support scalar data")
     }
 

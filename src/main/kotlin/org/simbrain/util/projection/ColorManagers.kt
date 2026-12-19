@@ -24,10 +24,10 @@ abstract class ColoringManager: CopyableObject {
      * Gets the color associated with a datapoint. This is called once per datapoint every iteration so avoid
      * computationally intensive code.
      */
-    context(Projector)
+    context(projector: Projector)
     abstract fun getColor(dataPoint: DataPoint): Color?
 
-    context(Projector)
+    context(projector: Projector)
     abstract fun getActivation(dataPoint: DataPoint): Double
 
     /**
@@ -61,12 +61,12 @@ val coloringManagerTypes = listOf(
 class NoOpColoringManager: ColoringManager() {
 
 
-    context(Projector)
+    context(projector: Projector)
     override fun getColor(dataPoint: DataPoint): Color? {
         return null
     }
 
-    context(Projector)
+    context(projector: Projector)
     override fun getActivation(dataPoint: DataPoint): Double = 0.0
 
     override fun activate(dataPoint: DataPoint) {
@@ -108,9 +108,9 @@ class DecayColoringManager: ColoringManager() {
     /** The (base, hot, steps) inputs [valuesToColors] was built from; the gradient is rebuilt when any changes. */
     private var valuesToColorsKey: Triple<Color, Color, Int>? = null
 
-    context(Projector)
+    context(projector: Projector)
     fun initColors(): List<Color> {
-        return HSBInterpolate(baseColor.resolved.toHSB(), hotColor.toHSB(), stepsToBase)
+        return HSBInterpolate(projector.baseColor.resolved.toHSB(), projector.hotColor.toHSB(), stepsToBase)
     }
 
     private val pointsToValues: MutableMap<DataPoint, Int> = HashMap()
@@ -119,9 +119,9 @@ class DecayColoringManager: ColoringManager() {
         pointsToValues[dataPoint] = stepsToBase - 1
     }
 
-    context(Projector)
+    context(projector: Projector)
     override fun getColor(dataPoint: DataPoint): Color {
-        val key = Triple(baseColor.resolved, hotColor, stepsToBase)
+        val key = Triple(projector.baseColor.resolved, projector.hotColor, stepsToBase)
         if (key != valuesToColorsKey) {
             valuesToColors = initColors()
             valuesToColorsKey = key
@@ -130,7 +130,7 @@ class DecayColoringManager: ColoringManager() {
         return valuesToColors[colorIndex]
     }
 
-    context(Projector)
+    context(projector: Projector)
     override fun getActivation(dataPoint: DataPoint) = TODO("not implemented")
 
     override fun updateAllColors() {
@@ -174,13 +174,13 @@ class FrequencyColoringManager: ColoringManager() {
         maxCount = max(maxCount, count + 1)
     }
 
-    context(Projector)
+    context(projector: Projector)
     override fun getColor(dataPoint: DataPoint): Color {
         val t = getActivation(dataPoint)
-        return HSBInterpolate(baseColor.resolved.toHSB(), highFrequencyColor.toHSB(), t)
+        return HSBInterpolate(projector.baseColor.resolved.toHSB(), highFrequencyColor.toHSB(), t)
     }
 
-    context(Projector)
+    context(projector: Projector)
     override fun getActivation(dataPoint: DataPoint) = (visitCounts[dataPoint] ?: 0).toDouble() / maxCount
 
     override fun updateAllColors() {
@@ -221,15 +221,15 @@ class MarkovColoringManager: ColoringManager() {
         lastPoint = dataPoint
     }
 
-    context(Projector)
+    context(projector: Projector)
     override fun getColor(dataPoint: DataPoint): Color {
         val t = getActivation(dataPoint)
-        return HSBInterpolate(baseColor.resolved.toHSB(), highProbabilityColor.toHSB(), t)
+        return HSBInterpolate(projector.baseColor.resolved.toHSB(), highProbabilityColor.toHSB(), t)
     }
 
-    context(Projector)
+    context(projector: Projector)
     override fun getActivation(dataPoint: DataPoint): Double {
-        val currentPoint = dataset.currentPoint
+        val currentPoint = projector.dataset.currentPoint
         return (transitionCounts[currentPoint]?.get(dataPoint) ?: 0).toDouble() / (maxCounts[currentPoint] ?: 1).coerceAtLeast(1)
     }
 
@@ -275,13 +275,13 @@ class HaloColoringManager: ColoringManager() {
         }
     }
 
-    context(Projector)
+    context(projector: Projector)
     override fun getColor(dataPoint: DataPoint): Color {
         val t = getActivation(dataPoint)
-        return HSBInterpolate(hotColor.toHSB(), baseColor.resolved.toHSB(), t)
+        return HSBInterpolate(projector.hotColor.toHSB(), projector.baseColor.resolved.toHSB(), t)
     }
 
-    context(Projector)
+    context(projector: Projector)
     override fun getActivation(dataPoint: DataPoint) = center?.let { target ->
         val distance = dataPoint.euclideanDistance(target)
         (distance / radius).coerceIn(0.0, 1.0)
@@ -305,12 +305,12 @@ class HaloColoringManager: ColoringManager() {
 @CustomTypeName("AuxData")
 class AuxDataColoringManager: ColoringManager() {
 
-    context(Projector@Projector)
+    context(projector: Projector)
     override fun getColor(dataPoint: DataPoint): Color? {
         return dataPoint.aux as? Color
     }
 
-    context(Projector@Projector)
+    context(projector: Projector)
     override fun getActivation(dataPoint: DataPoint) = 0.0
 
     override fun activate(dataPoint: DataPoint) {

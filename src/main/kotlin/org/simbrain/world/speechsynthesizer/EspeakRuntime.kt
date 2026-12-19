@@ -109,7 +109,7 @@ internal object EspeakRuntime {
         return false
     }
 
-    fun setVoice(name: String) = synchronized(lock) {
+    fun setVoice(name: String): Unit = synchronized(lock) {
         val lib = library ?: return
         if (name == lastVoice) return
         val rc = lib.espeak_SetVoiceByName(name)
@@ -120,21 +120,21 @@ internal object EspeakRuntime {
         }
     }
 
-    fun setRate(value: Int) = synchronized(lock) {
+    fun setRate(value: Int): Unit = synchronized(lock) {
         val lib = library ?: return
         if (value == lastRate) return
         lib.espeak_SetParameter(EspeakNgLibrary.PARAM_RATE, value, 0)
         lastRate = value
     }
 
-    fun setVolume(value: Int) = synchronized(lock) {
+    fun setVolume(value: Int): Unit = synchronized(lock) {
         val lib = library ?: return
         if (value == lastVolume) return
         lib.espeak_SetParameter(EspeakNgLibrary.PARAM_VOLUME, value, 0)
         lastVolume = value
     }
 
-    fun setPitch(value: Int) = synchronized(lock) {
+    fun setPitch(value: Int): Unit = synchronized(lock) {
         val lib = library ?: return
         if (value == lastPitch) return
         lib.espeak_SetParameter(EspeakNgLibrary.PARAM_PITCH, value, 0)

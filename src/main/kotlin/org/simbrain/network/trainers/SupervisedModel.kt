@@ -110,15 +110,15 @@ class SupervisedModel(
      * Register component relationships needed for proper copy/paste with undo/redo
      * This is called when the model is added to a network
      */
-    context(Network)
+    context(network: Network)
     override fun shouldAdd(): Boolean {
         // Register layers as children of this model
-        childToParentMap[inputLayer] = this@SupervisedModel
-        childToParentMap[outputLayer] = this@SupervisedModel
+        network.childToParentMap[inputLayer] = this@SupervisedModel
+        network.childToParentMap[outputLayer] = this@SupervisedModel
         
         // Register all weight matrices as children of this model
         weightMatrices.forEach { matrix ->
-            childToParentMap[matrix] = this@SupervisedModel
+            network.childToParentMap[matrix] = this@SupervisedModel
         }
         
         return true
@@ -153,12 +153,12 @@ class SupervisedModel(
         }
     }
 
-    context(Network)
+    context(network: Network)
     override fun forwardPass() {
         layers.forwardPass(listOf(inputLayer.activations), inputLayers = listOf(inputLayer))
     }
 
-    context(Network)
+    context(network: Network)
     suspend fun applyImmediateLearning() {
         val isInputClamped = inputLayer.isClamped
         val output = outputLayer.activations.toDoubleArray()
@@ -171,7 +171,7 @@ class SupervisedModel(
         trainingSet.targets.add(newTarget)
 
         val newRowIndex = trainingSet.size - 1
-        SupervisedTrainer(this@Network, this@SupervisedModel).trainBatch(newRowIndex until newRowIndex + 1)
+        SupervisedTrainer(network, this@SupervisedModel).trainBatch(newRowIndex until newRowIndex + 1)
 
         inputLayer.isClamped = isInputClamped
         outputLayer.setActivations(output)

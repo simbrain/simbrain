@@ -431,7 +431,7 @@ class LanguageModel @XStreamConstructor constructor() : GenerativeModel(), Netwo
 
     override fun isHalted(): Boolean = loaded == null || isSealed || isWindowFull || budgetSpent
 
-    context(Network)
+    context(network: Network)
     override fun update() {
         step()
     }

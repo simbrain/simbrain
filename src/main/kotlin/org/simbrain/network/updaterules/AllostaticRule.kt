@@ -36,7 +36,7 @@ class AllostaticUpdateRule : SpikingNeuronUpdateRule<AllostaticDataHolder, Spiki
      * The allostatic input, and the incoming synapses from spiking sources that fired, which [apply] trains. Both
      * are read here, while sources still hold the previous update's spikes.
      */
-    context(Network)
+    context(network: Network)
     override fun synapticInput(neuron: Neuron, data: AllostaticDataHolder, psrSum: Double): Double {
         data.spikedInputs = neuron.fanIn
             .filter { it.source.updateRule is SpikingNeuronUpdateRule<*, *> }
@@ -44,7 +44,7 @@ class AllostaticUpdateRule : SpikingNeuronUpdateRule<AllostaticDataHolder, Spiki
         return neuron.getAllostaticInput()
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: AllostaticDataHolder) {
 
         // Equation 1

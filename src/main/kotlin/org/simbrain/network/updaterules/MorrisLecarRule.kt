@@ -194,10 +194,10 @@ class MorrisLecarRule : SpikingNeuronUpdateRule<MorrisLecarData, SpikingMatrixDa
      */
     override var noiseGenerator: ProbabilityDistribution = NormalDistribution(0.0, 1.0)
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, dat: MorrisLecarData) {
         val data = dat as MorrisLecarData
-        val dt = timeStep
+        val dt = network.timeStep
         val i_syn = neuron.input
         // Under normal circumstances this will cause no change.
         var vMembrane = neuron.activation

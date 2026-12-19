@@ -154,7 +154,7 @@ abstract class Subnetwork : LocatableModel(), EditableObject, AttributeContainer
      * Default subnetwork update just updates all neuron and synapse groups. Subclasses with custom update should
      * override this.
      */
-    context(Network)
+    context(network: Network)
     override fun update() {
         modelList.allInUpdatingOrder.forEach { it.update() }
     }

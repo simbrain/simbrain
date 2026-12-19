@@ -38,7 +38,7 @@ abstract class NeuronUpdateRule<out DS : ScalarDataHolder, out DM : MatrixDataHo
      * @param neuron a reference to a neuron with its parameters and access to parent network (and thus time step, etc).
      * @param data a scalar data holder that can hold data that must be updated with this rule.
      */
-    context(Network)
+    context(network: Network)
     abstract fun apply(neuron: Neuron, data: @UnsafeVariance DS)
 
     /**
@@ -49,7 +49,7 @@ abstract class NeuronUpdateRule<out DS : ScalarDataHolder, out DM : MatrixDataHo
      * reading source neurons in [apply], where sources updated earlier in the same update already hold new values.
      * The result reaches [apply] as part of [Neuron.input]; per-neuron facts [apply] needs besides go in [data].
      */
-    context(Network)
+    context(network: Network)
     open fun synapticInput(neuron: Neuron, data: @UnsafeVariance DS, psrSum: Double): Double = psrSum
 
     /**
@@ -67,7 +67,7 @@ abstract class NeuronUpdateRule<out DS : ScalarDataHolder, out DM : MatrixDataHo
      * @param layer reference to a layer and its matrix-valued data (inputs, activations).
      * @param dataHolder a holder for mutable data used in matrix versions of an update rule
      */
-    context(Network)
+    context(network: Network)
     open fun apply(layer: Layer, dataHolder: @UnsafeVariance DM) {}
 
     /**

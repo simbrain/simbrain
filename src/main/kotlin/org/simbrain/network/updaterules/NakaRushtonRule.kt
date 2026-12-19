@@ -103,13 +103,13 @@ class NakaRushtonRule : NeuronUpdateRule<NakaScalarData, NakaMatrixData>(), Clip
         return rn
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(layer: Layer, dataHolder: NakaMatrixData) {
         for (i in 0 until layer.size) {
             val result = nakaRushtonRule(
                 layer.inputs[i, 0],
                 layer.activations[i, 0],
-                timeStep,
+                network.timeStep,
                 dataHolder.a[i, 0]
             )
             layer.activations[i, 0] = result.first
@@ -117,11 +117,11 @@ class NakaRushtonRule : NeuronUpdateRule<NakaScalarData, NakaMatrixData>(), Clip
         }
     }
 
-    context(Network)
+    context(network: Network)
     override fun apply(neuron: Neuron, data: NakaScalarData) {
         val result = nakaRushtonRule(
             neuron.input, neuron.activation,
-            timeStep, data.a
+            network.timeStep, data.a
         )
         neuron.activation = result.first
         data.a = result.second

@@ -113,7 +113,7 @@ class BasicDataFrameTest {
 
     @Test
     fun `test set row`() {
-        val newRow = arrayOf("David", 40, 9.81)
+        val newRow = arrayOf<Any>("David", 40, 9.81)
         df.setRow(1, newRow)
         assertEquals("David", df.getValueAt(1, 0))
         assertEquals(40, df.getValueAt(1, 1))

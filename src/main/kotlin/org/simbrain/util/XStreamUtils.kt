@@ -155,7 +155,8 @@ fun createConstructorCallingConverter(
                 ?.createMarshaller()
 
             (listOf(source::class) +  source::class.allSuperclasses)
-                .flatMap { it.declaredMemberProperties }
+                // kotlin-reflect promises no order for a class's properties, and unmarshal is sensitive to node order
+                .flatMap { it.declaredMemberProperties.sortedBy { property -> property.name } }
                 .filter { it.shouldSerialize() }
                 .forEach { property ->
                     // invoke the custom marshaller if it exists

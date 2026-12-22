@@ -94,7 +94,10 @@ val workspaceCommands: CommandRegistry = commands {
         // clear workspace becomes rm /* force, unless a component is named workspace
         Correction("""^clear\s+workspace$""", "rm /* force"),
         // sim XOR becomes open XOR
-        Correction("""^sim\b""", "open")
+        Correction("""^sim\b""", "open"),
+        // remove or delete alone becomes rm <path>, and remove net1 or delete net1 becomes rm net1
+        Correction("""^(?:remove|delete)$""", "rm <path>"),
+        Correction("""^(?:remove|delete)(?=\s)""", "rm")
     )
 
     command(
@@ -146,6 +149,18 @@ val workspaceCommands: CommandRegistry = commands {
         if (childrenOf(node.value) == null && node.value !is NetworkModel && node.value !is EditableObject) fail("${node.name} has no contents to enter.")
         changeLocation(node)
         ""
+    }
+
+    command(
+        name = "pwd",
+        group = "Inspect",
+        examples = listOf(
+            Example("Go into net1, then print where you are", "cd net1", "pwd")
+        ),
+        description = "Print the current location, as a path from the workspace. The prompt shows it too."
+    ) { args ->
+        noArguments(args, "pwd")
+        quoted("/" + current.path.joinToString("/"))
     }
 
     command(

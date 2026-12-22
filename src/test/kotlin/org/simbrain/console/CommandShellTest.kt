@@ -165,6 +165,17 @@ class CommandShellTest {
     }
 
     @Test
+    fun `pwd prints the current location as a path that cd takes`() {
+        val shell = shellWithNetwork()
+        assertEquals("/", shell.run("pwd"))
+        shell.run("cd net1/Neuron_1")
+        assertEquals("/net1/Neuron_1", shell.run("pwd"))
+        shell.run("cd")
+        shell.run("cd /net1/Neuron_1")
+        assertEquals("/net1/Neuron_1", shell.run("pwd"))
+    }
+
+    @Test
     fun `an absolute path works from inside a component`() {
         val shell = shellWithNetwork()
         shell.run("cd net1")
@@ -1169,6 +1180,16 @@ class CommandShellTest {
     }
 
     @Test
+    fun `remove and delete suggest rm and remove nothing`() {
+        val shell = shellWithNetwork()
+        assertEquals("Did you mean: rm net1/Neuron_1", shell.run("remove net1/Neuron_1"))
+        assertEquals("Did you mean: rm net1/Neuron_1", shell.run("delete net1/Neuron_1"))
+        assertEquals("Did you mean: rm <path>", shell.run("remove"))
+        assertEquals("Did you mean: rm <path>", shell.run("delete"))
+        assertEquals(2, shell.network().getModels<Neuron>().size)
+    }
+
+    @Test
     fun `clear workspace suggests removing every component, unless a component has that name`() {
         assertEquals("Did you mean: rm /* force", shellWithNetwork().run("clear workspace"))
         assertEquals("Cleared 1 object(s).", shellWithNetwork("workspace").run("clear workspace"))
@@ -1180,7 +1201,7 @@ class CommandShellTest {
         val all = shell.run("examples")
         assertTrue(all.startsWith("Enter examples <command> for more.\n# Add\nadd network demo\ncd demo\n"), all)
         assertTrue(all.contains("connect NeuronArray_1 NeuronArray_2\nadd timeseries plot1\n"), all)
-        assertTrue(all.contains("# Inspect\nls\ncd net1\nshow\n"), all)
+        assertTrue(all.contains("# Inspect\nls\ncd net1\npwd\nshow\n"), all)
         assertTrue(shell.run("tour").endsWith(tour.joinToString("\n\n")))
         assertEquals(plainText(workspaceCommands["set"]!!.examples.compact()), shell.run("examples set"))
     }

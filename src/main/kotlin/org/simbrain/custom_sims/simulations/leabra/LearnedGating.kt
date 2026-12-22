@@ -439,7 +439,7 @@ play. Only `Practice $PRACTICE_SEQUENCES sequences` learns.
       again.
 
 ## Activity 3: Test the trained gate
-1. Repeat Activity 1.
+1. Repeat [Activity 1](#activity-1-an-untrained-gate).
     - The gate opens on `Remember` `A` and stays closed on the distractors. `Output` stays low until `Recall`, and
       then shows `A`.
     - The reward is 1 and the expected reward is close to 1, so dopamine is near zero (principle 2).

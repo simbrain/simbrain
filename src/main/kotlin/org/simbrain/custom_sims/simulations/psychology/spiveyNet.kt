@@ -403,7 +403,7 @@ val spiveyNet = newSim {
 
         1. Right-click on the interaction box (the yellow box of the groups of nodes) of whatever network is of interest (eyes, integration, etc).
         2. Select `Plot > Time Series Plot` from the dropdown.
-        3. Repeat the steps in Activity 1 (selecting a condition then iterating) to see activation dynamics in the time series.
+        3. Repeat the steps in [Activity 1](#activity-1-compare-conditions) (selecting a condition then iterating) to see activation dynamics in the time series.
 
         There will generally be four lines corresponding to the four nodes in each neuron group.
         

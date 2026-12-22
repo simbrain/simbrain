@@ -98,7 +98,7 @@ val modernHopfieldSim = newSim {
 
         This is the essential computation of **attention** in a transformer language model. A token representation supplies a query; other token representations supply keys and values; softmax turns query–key similarities into attention weights; and the weighted value mixture becomes the context retrieved for the next calculation. Transformers add learned Q/K/V projections, multiple heads, residual connections, and feed-forward layers, but the lookup at their core has this modern-Hopfield form.
 
-        Simbrain's tiny language model (`Simulations > Language > Tiny language model`) performs self-attention. This beta simulation isolates the associative-memory part so the query, memory probabilities, and retrieved pattern are all visible.
+        The [Tiny language model](<sim:Tiny language model>) simulation performs self-attention. This beta simulation isolates the associative-memory part so the query, memory probabilities, and retrieved pattern are all visible.
 
         ## Control Panel
 

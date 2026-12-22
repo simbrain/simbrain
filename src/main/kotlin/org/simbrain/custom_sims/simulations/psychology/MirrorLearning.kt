@@ -199,7 +199,7 @@ val mirrorLearning = newSim("mirror_learning") {
         populations spike together, the connections between them grow, and later spikes in one predict spikes in
         the other.
 
-        Press `Reset`, check `Show spikes`, and repeat Activity 1. While the adult goes, the visual neurons fire in
+        Press `Reset`, check `Show spikes`, and repeat [Activity 1](#activity-1-watch-mirror-neurons-form). While the adult goes, the visual neurons fire in
         turn from `far` to `near`. After the child has gone, the motor neurons fire too, from `start` to `grab`.
 
         ## Activity 3: Try a new object

@@ -16,7 +16,7 @@ val competitiveImageSim = newSim {
         """
             # Introduction
             
-            This is like the competitive grid network, but the simulation is made up of two windows, the Network window, and the Image World window. In the Network window, the input layer is arranged into a grid of neurons, and the competitive group is initialized with randomized weights. The Image World window is made of colored images that act as the patterns for this simulation’s input neurons to the mirror. 
+            This is like [Competitive network (shapes)](<sim:Competitive network (shapes)>), but the simulation is made up of two windows, the Network window, and the Image World window. In the Network window, the input layer is arranged into a grid of neurons, and the competitive group is initialized with randomized weights. The Image World window is made of colored images that act as the patterns for this simulation’s input neurons to the mirror. 
             
             # Activities
 
@@ -41,7 +41,7 @@ val competitiveImageSim = newSim {
             
             **Activation Dynamics:** Enable `Use activation dynamics` and `Add noise` to see more realistic, variable neuron responses instead of fixed 0/1 activations.
             
-            For detailed explanations, see the `Competitive network (simple)` simulation documentation. 
+            For detailed explanations, see the [Competitive network (simple)](<sim:Competitive network (simple)>) simulation documentation. 
         
         """.trimIndent()
     )

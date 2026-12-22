@@ -173,7 +173,7 @@ val edgeOfChaos = newSim("edgeOfChaos") {
         ## Activity 2: Observe the representations of the objects
                 
         To observe the object's representation in the network, delete the recurrent connections (the recurrent synapses) by clicking on them and pressing backspace. Then run 
-        the simulation and repeat steps 2 to 6 of Activity 1.
+        the simulation and repeat steps 2 to 6 of [Activity 1](#activity-1-find-each-computational-state).
                 
         # References
                 

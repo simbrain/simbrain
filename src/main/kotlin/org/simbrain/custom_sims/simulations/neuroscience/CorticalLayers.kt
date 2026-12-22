@@ -286,7 +286,7 @@ val corticalLayers = newSim("cortical_layers") {
 
         The simulation uses [sparse connectivity](https://docs.simbrain.net/docs/network/connections/sparse.html) with varying synaptic strengths and delays to reflect realistic cortical connectivity. 
         [Excitatory and inhibitory](https://docs.simbrain.net/docs/network/networkDialogs.html#excitatory--inhibitory-ratio) neuron populations are assigned according to experimentally observed ratios 
-        (~`20%` inhibitory neurons). Connection densities between layers are based on the empirical data shown above.
+        (~`20%` inhibitory neurons). Connection densities between layers are based on the [empirical data shown above](#inter-layer-connectivity).
 
         # Activities
 

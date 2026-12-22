@@ -133,7 +133,7 @@ val cogMap3Objects = newSim {
     # Recurrent 3 Object Detector
     
     The Generic 3 Objects Simulation consists of a central recurrent network where, sparse input from the distributed olfactory neuron group (`Sensory neurons`) are sent into the recurrent network. The inputs function 
-    similarly to the `Agent Trails` simulation; objects sensed by the agent's receptors are plotted into the plot where, the agent's responses to each object are recorded.  
+    similarly to the [Agent trails](<sim:Agent trails>) simulation; objects sensed by the agent's receptors are plotted into the plot where, the agent's responses to each object are recorded.  
     
     # Simulation Details
     

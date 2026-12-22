@@ -87,7 +87,7 @@ val iacJetsSharks5People = newSim {
                     Lance, Ned, and Rick. Because there are fewer nodes and links than in the full network, it is easier to
                     follow what happens on each step. Add activation to a person, or to any property, run the network, and
                     see what pattern it settles into. This models human associative memory. For more background see the
-                    full Jets and Sharks simulation.
+                    full [Jets and Sharks](<sim:Jets and Sharks>) simulation.
 
                     Separate name nodes are probably unnecessary: we usually label the central object (instance) nodes
                     directly. We retain the separate name pool here because it was part of the original model.

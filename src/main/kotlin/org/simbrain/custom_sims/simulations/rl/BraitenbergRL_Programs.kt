@@ -544,7 +544,7 @@ val braitenbergRLPrograms = newSim { optionString ->
     - states often contain mixed cheese and poison evidence
     - one TD error must reinforce or punish the entire bundled behavior
 
-    This makes credit assignment much harder than in `Braitenberg RL`, where TD updates direct sensor-to-motor weights.
+    This makes credit assignment much harder than in [Braitenberg RL](<sim:Braitenberg RL>), where TD updates direct sensor-to-motor weights.
 
     ## Reading the Display
 

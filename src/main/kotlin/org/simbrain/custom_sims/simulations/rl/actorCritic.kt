@@ -385,7 +385,7 @@ val actorCritic = newSim {
 
     ## Activity 6: Experiment with parameter values
 
-    You can change the agent's learning behavior by changing the parameters of the simulation and then follow the steps in Activity 1 again to see the impacts of the changes on the simulation.
+    You can change the agent's learning behavior by changing the parameters of the simulation and then follow the steps in [Activity 1](#activity-1-train-the-agent-to-find-the-cheese) again to see the impacts of the changes on the simulation.
     
     - By making epsilon higher, like `0.8`, it should move randomly. Then try making it low, or take it all the way to `0`. 
         At `0` it will follow the same path every time, reflecting what it's learned.

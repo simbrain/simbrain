@@ -73,7 +73,7 @@ val populationPlot = newSim("coupling_population_plot") {
         # Simulation Details
 
         The neurons use the Izhikevich (2003) model with random recurrent connections, the network of
-        `Simulations > Neuroscience > Networks > Izhikevich network (array)` at a smaller size. Each neuron also
+        [Izhikevich network (array)](<sim:Izhikevich network (array)>) at a smaller size. Each neuron also
         gets its own noise current, so it fires now and then even with no stimulus. Membrane potentials are in
         millivolts and rest near −70.
 

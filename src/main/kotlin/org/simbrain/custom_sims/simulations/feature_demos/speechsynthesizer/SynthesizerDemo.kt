@@ -105,7 +105,7 @@ val synthesizerDemo = newSim {
         Feature-vector synthesis bypasses both ordinary text and phoneme strings. The
         demo constructs a 26-dimensional feature vector from a selected phoneme and
         stress marker, then sends it directly to the synthesizer. This representation is
-        inspired by the NETtalk reading-aloud model used in the separate `NETtalk`
+        inspired by the NETtalk reading-aloud model used in the separate [NETtalk](sim:NETtalk)
         simulation, but here it is just a compact way to demonstrate feature-vector
         speech input.
 

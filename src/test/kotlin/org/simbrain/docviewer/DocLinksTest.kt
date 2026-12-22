@@ -18,7 +18,7 @@ class DocLinksTest {
 
     private fun render(markdown: String) = DocViewer().apply { text = markdown; render() }.renderedText
 
-    private fun headingIds(html: String) = Regex("<h[1-6] id=\"([^\"]*)\">").findAll(html).map { it.groupValues[1] }.toList()
+    private fun headingIds(html: String) = Regex("<h[1-6] id=\"([^\"]*)\"").findAll(html).map { it.groupValues[1] }.toList()
 
     /** The problems with the heading and simulation links in some markdown. */
     private fun brokenLinks(markdown: String): List<String> {

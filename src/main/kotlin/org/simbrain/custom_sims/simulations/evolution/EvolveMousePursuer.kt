@@ -488,7 +488,7 @@ val evolveMousePursuer = newSim { optionString ->
         1. Energy on: finding cheese must offset movement and activation costs.
         2. Energy off: the same body and movement system are used, but fitness is driven primarily by successful pursuit.
 
-        Cheese capture is detected through collision logic rather than a center steering sensor, so the controller remains close to the original Braitenberg setup. When eaten, cheese respawns at a new location away from the mouse and other objects, following the same pursuit pattern used in the Braitenberg reinforcement learning simulation.
+        Cheese capture is detected through collision logic rather than a center steering sensor, so the controller remains close to the original Braitenberg setup. When eaten, cheese respawns at a new location away from the mouse and other objects, following the same pursuit pattern used in the [Braitenberg RL](<sim:Braitenberg RL>) simulation.
 
         # Activities
 

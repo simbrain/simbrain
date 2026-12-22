@@ -100,7 +100,7 @@ val spikeResponderSimArray = newSim {
         This simulation demonstrates spike responders using neuron arrays instead of individual neurons. It shows how different types of spike responders affect multiple 
         downstream neurons simultaneously, allowing you to see patterns across populations of neurons.
         
-        It is basically the same as the spike responder simulation but showing how it can be implemented with neuron arrays as well as free neurons.
+        It is basically the same as the [Spike responders](<sim:Spike responders>) simulation but showing how it can be implemented with neuron arrays as well as free neurons.
 
         # Simulation Details
         

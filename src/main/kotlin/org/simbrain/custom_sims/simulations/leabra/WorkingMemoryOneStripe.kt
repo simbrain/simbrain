@@ -126,7 +126,7 @@ val workingMemoryOneStripe = newSim("leabra_working_memory_1_stripe") {
         # Activities
 
         The activities build working memory in stages: no gate and no learning, then a gate, then learning. The
-        last activity removes the gate again.
+        [last activity](#activity-4-remove-the-gate-after-learning) removes the gate again.
 
         ## Activity 1: No gate, no learning
         1. Click `Remember` `A`, `Distractor` `B`, and `Distractor` `C`.
@@ -145,19 +145,19 @@ val workingMemoryOneStripe = newSim("leabra_working_memory_1_stripe") {
         ## Activity 3: Learn to use memory
         1. Click `Practice $PRACTICE_SEQUENCES sequences` two or three times.
             - Mistakes fall to near 0, with an occasional slip.
-        2. Repeat Activity 2.
+        2. Repeat [Activity 2](#activity-2-add-a-gate).
             - `Output` now stays low until `Recall`, and then shows `A`.
 
         ## Activity 4: Remove the gate after learning
-        1. After Activity 3, uncheck `Use gate`.
-        2. Repeat Activity 2's steps: `Remember` `A`, `Distractor` `B`, `Distractor` `C`, and `Recall`.
+        1. After [Activity 3](#activity-3-learn-to-use-memory), uncheck `Use gate`.
+        2. Repeat [Activity 2](#activity-2-add-a-gate)'s steps: `Remember` `A`, `Distractor` `B`, `Distractor` `C`, and `Recall`.
             - Memory ends up holding `C`, and the network recalls `C`. It still reports its memory faithfully, but
               memory now holds the wrong item.
         3. Click `Practice $PRACTICE_SEQUENCES sequences`.
             - Mistakes jump above 50% and stay there. Learning cannot make up for a missing gate.
 
         ## Explore further
-        - After Activity 4, check `Use gate` and practice again. How quickly does the network recover?
+        - After [Activity 4](#activity-4-remove-the-gate-after-learning), check `Use gate` and practice again. How quickly does the network recover?
         - With the gate on, remember `A`, then see `A` as a distractor. Would the gate have mattered?
 
         **Next:** in [Learned gating](<sim:Learned gating>), the network learns when to open the gate.

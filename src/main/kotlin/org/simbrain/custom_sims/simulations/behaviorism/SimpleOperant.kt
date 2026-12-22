@@ -158,7 +158,7 @@ suspend fun SimulationScope.setUpSimpleOperantWorkpace(workspace: Workspace) {
             
             The three nodes represent different behaviors (`Wiggle`, `Explore`, `Spin`) that are initially performed with equal probability. Through selective reinforcement and punishment, 
             you can shape the agent's spontaneous behavior to favor desired actions. This differs from more complex operant conditioning scenarios where behaviors come under the control of 
-            discriminative stimuli. For an example of that, see the `Operant with Environment` simulation, which builds on this one by adding controlling stimuli that signal when certain behaviors will be reinforced.
+            discriminative stimuli. For an example of that, see the [Operant with environment](<sim:Operant with environment>) simulation, which builds on this one by adding controlling stimuli that signal when certain behaviors will be reinforced.
 
             # Simulation Details
             

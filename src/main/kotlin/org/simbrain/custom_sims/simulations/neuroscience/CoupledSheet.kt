@@ -112,7 +112,7 @@ val coupledSheet = newSim("gap_junction_coupled_sheet") {
         - `Light left half`: Light the left half of the grid, making an edge.
         - `Clear light`: Turn off every light cell.
         - `Blind spot`: Remove the light cells in the middle of the grid.
-        - `Game mode`: Start the game in Activity 4. This turns on the blind spot, circles the horizontal cell
+        - `Game mode`: Start the game in [Activity 4](#activity-4-game-light-the-blind-spot). This turns on the blind spot, circles the horizontal cell
           under its center, and shows that cell's membrane potential and the number of light cells in use below
           the horizontal cells.
 

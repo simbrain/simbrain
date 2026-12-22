@@ -89,7 +89,7 @@ val hopfieldSimContinuous = newSim {
 
             2. Now, click on the `Wand tool` or press `d` and then draw your image in the network.
 
-            3. After that, press `Train once on current pattern` and repeat the steps in Activity 1.
+            3. After that, press `Train once on current pattern` and repeat the steps in [Activity 1](#activity-1-learn-a-memory).
 
             ## Activity 3: Test memory capacity
 

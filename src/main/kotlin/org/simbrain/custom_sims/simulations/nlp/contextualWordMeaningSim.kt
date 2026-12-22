@@ -573,7 +573,7 @@ private val SIDEBAR = """
 
     ## Architecture
 
-    Both networks run on the same transformer engine as `Language > Tiny language model`, which draws out the layers this simulation hides. The next-word network is that model at different sizes. The differences:
+    Both networks run on the same transformer engine as [Tiny language model](<sim:Tiny language model>), which draws out the layers this simulation hides. The next-word network is that model at different sizes. The differences:
 
     - Size: 16 numbers per word, two layers with two attention heads each, a vocabulary of 53 words plus `[pad]` and `[mask]`, and about 6,000 weights. BERT-base has about 110 million.
     - Attention in the masked network looks both ways. In the Tiny language model it only looks back.
@@ -599,7 +599,7 @@ private val SIDEBAR = """
 
     # Activities
 
-    Activities 1 to 5 use the masked model, the kind BERT is. Activity 6 compares it with a next-word model.
+    Activities 1 to 5 use the masked model, the kind BERT is. [Activity 6](#activity-6-masked-vs-next-word) compares it with a next-word model.
 
     ## Activity 1: What the model sees
 

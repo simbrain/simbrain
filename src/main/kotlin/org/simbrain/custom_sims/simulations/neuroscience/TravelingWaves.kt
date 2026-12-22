@@ -90,7 +90,7 @@ val travelingWaves = newSim("gap_junction_traveling_waves") {
         1. Set `Conductance` to 0.2 and start a wave. Then set it to 0.5 and start another.
             - Stronger coupling makes waves travel faster, since each spiking cell pushes current into its
               neighbors faster.
-        2. Set `Conductance` to 1 and paint a patch about three cells across, as in Activity 1.
+        2. Set `Conductance` to 1 and paint a patch about three cells across, as in [Activity 1](#activity-1-a-wave).
             - It may fizzle. Strong coupling also drains a small patch's current into its resting neighbors
               before they can spike. Paint a bigger patch and a wave starts.
         3. Set `Conductance` to 0 and paint a patch.

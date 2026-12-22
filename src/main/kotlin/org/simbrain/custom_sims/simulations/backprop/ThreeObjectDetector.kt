@@ -176,7 +176,7 @@ val threeObjectDetector = newSim {
 
             A network degrades gracefully when its performance declines gradually as it is damaged, rather than failing all at once.
 
-            1. Train the network as above.
+            1. Train the network as in [Activity 1](#activity-1-train-the-network).
 
             2. Delete one weight (click it and press `Delete`).
 

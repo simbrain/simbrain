@@ -104,7 +104,7 @@ val spikingNeuron = newSim {
         to a different [spike responder](https://docs.simbrain.net/docs/network/spikeresponders/). In addition to this, you can also change the spiking neuron model to a different 
         model (i.e., Izhikevich, [Integrate-and-Fire](https://docs.simbrain.net/docs/network/neurons/integrateAndFire.html), etc) and see their behaviors.
         
-        One simulation that is recommended to see if you are interested in seeing a comparison in behavior between different spike responders is the `Spike responders` simulation.
+        One simulation that is recommended to see if you are interested in seeing a comparison in behavior between different spike responders is the [Spike responders](<sim:Spike responders>) simulation.
 
         # References
 

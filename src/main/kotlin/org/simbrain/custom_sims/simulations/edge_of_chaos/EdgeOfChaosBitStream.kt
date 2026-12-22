@@ -174,12 +174,12 @@ val edgeOfChaosBitStream = newSim("edgeOfChaosBitStream") {
 
         An experiment to better understand the ordered state is to set `weight stdev` to a very low value, like `0.01`, and look at the two reservoirs' activation patterns.
         Afterwards, add in new activation with the `Wand tool` and see how the differences between the two reservoirs are changing. This task uses
-        the same steps as Activity 1 with an added step.
+        the same steps as [Activity 1](#activity-1-find-each-computational-state) with an added step.
 
         ## Activity 3: Find the edge of chaos
 
         To find the edge of chaos state, find the state where there is just the right amount of orderliness and chaos, where the difference remains a short period of time,
-        and then disappears. To start, try a `weight stdev` that is greater than `5.0`, and slowly move down, repeating the steps in Activity 1 until the edge of chaos.
+        and then disappears. To start, try a `weight stdev` that is greater than `5.0`, and slowly move down, repeating the steps in [Activity 1](#activity-1-find-each-computational-state) until the edge of chaos.
 
         # Links
 

@@ -207,7 +207,7 @@ val binaryReservoir = newSim {
         after you apply the `Weight variance`. Whereas, the `run one trial per parameter` button will produce a set of files, one for each mean weight variance of a geometric 
         progression (from `0.1` to `10`). This makes it possible to study how PCI varies with `weight variance`, which is known to be a control parameter for putting networks 
         into different dynamical regimes, from ordered to chaotic and in between edge of chaos. For an in-depth description and illustration of the different dynamical 
-        regimes, refer to the `Edge of Chaos bitstream` simulation.
+        regimes, refer to the [Edge of chaos bit stream](<sim:Edge of chaos bit stream>) simulation.
         
         # Activities
         

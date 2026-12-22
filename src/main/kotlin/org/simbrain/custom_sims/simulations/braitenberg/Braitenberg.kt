@@ -131,7 +131,7 @@ val braitenbergSim = newSim {
         
         In this simulation, you can set the weights of two Braitenberg vehicles and observe the resulting dynamical behavior. By using the sample parameters below, you can produce revolving behaviors (where the two vehicles revolve around each other), translating behaviors (where they move alongside one another), and various types of meandering behaviors where they spin while they revolve around each other or travel side by side. Other behaviors are possible, many of which are described in the book.
         
-        For an introduction to some of the behaviors of Braitenberg vehicles individually, see the `Pursuer` and `Avoider` simulations.
+        For an introduction to some of the behaviors of Braitenberg vehicles individually, see the [Pursuer](sim:Pursuer) and [Avoider](sim:Avoider) simulations.
         
         For a quick sense of what is possible in this simulation, press `play` to run the simulation, click in the world window and press `T` to turn on trails, and [observe the pattern they make](https://bsky.app/profile/jyoshimi.bsky.social/post/3lsbun2wtdc2d).
          

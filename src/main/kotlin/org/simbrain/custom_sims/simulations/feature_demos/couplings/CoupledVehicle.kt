@@ -103,7 +103,7 @@ val coupledVehicle = newSim("coupling_vehicle") {
         ## Explore further
         - In the coupling manager, change the straight coupling's `Offset` to 0. The mouse stops when it is far
           from the cheese.
-        - Compare `Simulations > Braitenberg > Pursuer`, which does the same job with a small network.
+        - Compare the [Pursuer](sim:Pursuer) simulation, which does the same job with a small network.
 
         # References
 

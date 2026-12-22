@@ -126,7 +126,7 @@ val mtcarsRegression = newSim("mtcars_regression") {
 
         This simulation uses backprop to predict three things about a car, its fuel efficiency in miles per gallon (MPG), its horsepower, and its quarter-mile time, from its number of cylinders, its weight, and whether it has a manual transmission.
 
-        This is a regression task. In a regression task the targets are real numbers that represent quantities, here miles per gallon, horsepower, and seconds. In a classification task, by contrast, the targets are binary values that represent categories, as in the `Three object detector` simulation.
+        This is a regression task. In a regression task the targets are real numbers that represent quantities, here miles per gallon, horsepower, and seconds. In a classification task, by contrast, the targets are binary values that represent categories, as in the [Three object detector](<sim:Three object detector>) simulation.
 
         This simulation accompanies the "Classification and Regression" section of the "Supervised Learning" chapter of _Neural Networks in Cognitive Science_, available [here](https://downloads.jeffyoshimi.net/NeuralNetworksCogsci.pdf). The mtcars dataset itself is introduced in the "Data Science and Learning Basics" chapter.
 
@@ -185,7 +185,7 @@ val mtcarsRegression = newSim("mtcars_regression") {
 
         This does not mean the network has learned how cars work. Try some cars of your own in `Car (real units)`. Cars like the ones in the dataset, such as a light 4-cylinder car with a manual transmission or a heavy 8-cylinder automatic, get sensible predictions. But cars unlike any in the dataset, such as a `12`-cylinder car or one that weighs `1,000` pounds, can get predictions that are far off, or even impossible. The network generalizes well only to cars that resemble the ones it was trained on.
 
-        With only `7` testing cars, the results also depend a lot on which cars happen to land in the testing set. For a harder test of generalization, see the `Feed-forward MNIST` and `CNN MNIST` simulations, which test on shifted, rotated, and noisy digits.
+        With only `7` testing cars, the results also depend a lot on which cars happen to land in the testing set. For a harder test of generalization, see the [Feed-forward MNIST](<sim:Feed-forward MNIST>) and [CNN MNIST](<sim:CNN MNIST>) simulations, which test on shifted, rotated, and noisy digits.
 
         # Credits
 

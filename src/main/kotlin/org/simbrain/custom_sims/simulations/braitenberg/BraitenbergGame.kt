@@ -86,7 +86,7 @@ val braitenbergGame = newSim {
 
     # Simulation Details
     
-    In this simulation, the Braitenberg vehicle is controlled through a control panel rather than being a preset Braitenberg vehicle (e.g., the `Pursuer`/`Avoider` simulations). In the odor world,
+    In this simulation, the Braitenberg vehicle is controlled through a control panel rather than being a preset Braitenberg vehicle (e.g., the [Pursuer](sim:Pursuer) and [Avoider](sim:Avoider) simulations). In the odor world,
     there are `4` objects, `3` of which are obstacles that the agent has to avoid or go around to get the target (e.g., cheese).
     
     The agent in this simulation, can have both characteristics of the _aggressive vehicle_ and the _coward vehicle_, which were explored in the `Pursuer` and `Avoider` simulations independently. This is as a result

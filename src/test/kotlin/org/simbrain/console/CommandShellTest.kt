@@ -1180,6 +1180,61 @@ class CommandShellTest {
     }
 
     @Test
+    fun `layout arranges neurons from their top left corner`() {
+        val shell = CommandShell(Workspace())
+        shell.run("add network net1")
+        shell.run("add neurons 4")
+        val neurons = shell.network().getModels<Neuron>().toList()
+        neurons.forEachIndexed { i, neuron -> neuron.setLocation(100.0 + 7 * i, 200.0 + 90 * i) }
+
+        assertEquals("Laid out 4 neuron(s).", shell.run("layout net1/Neuron_* line spacing=30"))
+        assertEquals(listOf(100.0, 130.0, 160.0, 190.0), neurons.map { it.x })
+        assertEquals(listOf(200.0, 200.0, 200.0, 200.0), neurons.map { it.y })
+
+        // With no type a grid is used, and giving the number of columns is enough for it to be used
+        shell.run("layout net1/Neuron_* numColumns=3 hSpacing=10 vSpacing=20")
+        assertEquals(listOf(100.0, 110.0, 120.0, 100.0), neurons.map { it.x })
+        assertEquals(listOf(200.0, 200.0, 200.0, 220.0), neurons.map { it.y })
+    }
+
+    @Test
+    fun `layout arranges a collection by itself and other neurons together`() {
+        val shell = CommandShell(Workspace())
+        shell.run("add network net1")
+        shell.run("add neurons 2")
+        shell.run("add collection numNeurons=2 label=left")
+        val collection = shell.network().getModels<NeuronCollection>().single()
+        val others = shell.network().getModels<Neuron>().filter { it !in collection.neuronList }
+        others.forEach { it.setLocation(0.0, 0.0) }
+        collection.neuronList.forEach { it.setLocation(500.0, 500.0) }
+
+        assertEquals("Laid out 4 neuron(s).", shell.run("layout net1/* line spacing=30"))
+
+        assertEquals(listOf(0.0, 30.0), others.map { it.x })
+        assertEquals(listOf(500.0, 530.0), collection.neuronList.map { it.x })
+        assertEquals("Line", collection.layout.name)
+    }
+
+    @Test
+    fun `layout reports what it can't use and moves nothing`() {
+        val shell = shellWithNetwork()
+        val before = shell.network().getModels<Neuron>().map { it.location }
+        assertTrue(shell.run("layout net1/Neuron_* line columns=2").startsWith("Line layout has no setting columns."))
+        assertEquals("numColumns must be at least 1.", shell.run("layout net1/Neuron_* grid numColumns=0"))
+        assertTrue(shell.run("layout net1/Neuron_* circle").startsWith("Unknown value for layout: circle."))
+        assertTrue(shell.run("layout net1/Synapse_1").startsWith("Nothing to lay out in net1/Synapse_1."))
+        assertEquals(before, shell.network().getModels<Neuron>().map { it.location })
+    }
+
+    @Test
+    fun `layout completes types, settings, and their values`() {
+        val shell = shellWithNetwork()
+        assertEquals("layout net1/Neuron_1 Line ", shell.complete("layout net1/Neuron_1 li").line)
+        assertEquals("layout net1/Neuron_1 line spacing=", shell.complete("layout net1/Neuron_1 line sp").line)
+        assertEquals("layout net1/Neuron_1 line orientation=Vertical ", shell.complete("layout net1/Neuron_1 line orientation=v").line)
+    }
+
+    @Test
     fun `remove and delete suggest rm and remove nothing`() {
         val shell = shellWithNetwork()
         assertEquals("Did you mean: rm net1/Neuron_1", shell.run("remove net1/Neuron_1"))

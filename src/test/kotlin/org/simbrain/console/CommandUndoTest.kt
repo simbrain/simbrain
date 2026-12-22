@@ -553,6 +553,25 @@ class CommandUndoTest {
     }
 
     @Test
+    fun `undo puts laid out neurons back and redo lays them out again`() {
+        val (shell, network) = shellWithCanvas().let { it.shell to it.network }
+        shell.run("add collection numNeurons=4 in=net1 label=left")
+        val collection = network.getModels<NeuronCollection>().single()
+        val layoutBefore = collection.layout
+        val before = collection.neuronList.map { it.location }
+        shell.run("layout net1/left line")
+        val after = collection.neuronList.map { it.location }
+
+        assertEquals("Undid: Lay out 4 neuron(s)", shell.run("undo"))
+        assertEquals(before, collection.neuronList.map { it.location })
+        assertSame(layoutBefore, collection.layout)
+
+        assertEquals("Redid: Lay out 4 neuron(s)", shell.run("redo"))
+        assertEquals(after, collection.neuronList.map { it.location })
+        assertEquals("Line", collection.layout.name)
+    }
+
+    @Test
     fun `the undo and redo examples run in a network with a window`() {
         for (command in listOf("undo", "redo")) {
             for (example in workspaceCommands[command]!!.examples) {

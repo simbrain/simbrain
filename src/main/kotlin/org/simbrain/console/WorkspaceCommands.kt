@@ -363,6 +363,36 @@ val workspaceCommands: CommandRegistry = commands {
     }
 
     command(
+        name = "layout",
+        group = "Modify",
+        examples = listOf(
+            Example("Arrange the neurons in net1 in a grid", "layout net1/Neuron_*"),
+            Example("Arrange them in a line, closer together", "layout net1/Neuron_* line spacing=30"),
+            Example("Arrange them in a column", "layout net1/Neuron_* line orientation=vertical"),
+            Example("Arrange ten neurons in a grid with five columns", "add neurons 10 in=net1", "layout net1/Neuron_* grid numColumns=5"),
+            Example("Arrange the neurons of a collection", "add collection numNeurons=9 in=net1 label=input", "layout net1/input HexagonalGrid"),
+            Example("Arrange what is selected in the GUI", "layout @ line"),
+            Example("Arrange just the active neurons in net1", "layout net1/* line where type=Neuron and activation>0.5")
+        ),
+        usage = "layout <path> [type] [key=value ...] [where condition]",
+        description = "Arrange neurons, or the neurons of collections, keeping their top left corner where it is. " +
+                "Each collection is arranged by itself, and other neurons are arranged together. With no type, a " +
+                "grid is used. Tab after the type lists its settings. Types: " + layoutTypes().keys.joinToString(", "),
+        takesWhere = true,
+        pathsOf = { it.take(1) },
+        completer = { prior, partial ->
+            if (prior.isEmpty()) {
+                pathCandidates(partial)
+            } else {
+                val typeWord = Arguments.parse(prior).words.getOrNull(1)
+                val types = if (typeWord == null && "=" !in partial) wordCandidates(layoutTypes().keys, partial) else emptyList()
+                val layout = runCatching { layoutFrom(typeWord) }.getOrNull()
+                types + layout?.let { settingCandidates(it, emptyList(), prior, partial) }.orEmpty()
+            }
+        }
+    ) { args -> layOut(Arguments.parse(args)) }
+
+    command(
         name = "add",
         group = "Add",
         examples = listOf(
@@ -1468,10 +1498,87 @@ private fun countFrom(words: List<String>, otherwise: String? = null): Int {
         ?: fail("Count must be a positive whole number: $word" + if (otherwise == null) "" else ".$besides")
 }
 
+private fun layoutTypes() = typeOptions<Layout>(Layout.TYPE_LIST.filterIsInstance<Class<out Layout>>())
+
 private fun layoutFrom(word: String?): Layout {
     if (word == null) return GridLayout()
-    return chooseOption(typeOptions<Layout>(Layout.TYPE_LIST.filterIsInstance<Class<out Layout>>()), word, "layout")
-        .kotlin.callNoArgConstructor()
+    return chooseOption(layoutTypes(), word, "layout").kotlin.callNoArgConstructor()
+}
+
+/** Neurons to arrange together, which are those of [collection] if it is given. */
+private class LayoutGroup(val neurons: List<Neuron>, val collection: NeuronCollection? = null)
+
+private suspend fun CommandShell.layOut(arguments: Arguments): String {
+    if (arguments.words.size !in 1..2) fail("Usage: layout <path> [type] [key=value ...]")
+    val path = arguments.words.first()
+    val layout = layoutFrom(arguments.words.getOrNull(1))
+    applyLayoutSettings(layout, arguments.options)
+    // Whatever has no neurons to arrange is skipped, so that a pattern like net1/* can be used
+    val nodes = targets(path).filter { it.value is Neuron || it.value is NeuronCollection }
+    if (nodes.isEmpty()) fail("Nothing to lay out in $path. Use neurons or neuron collections, as in net1/Neuron_*.")
+    val histories = undoHistoriesOf(nodes)
+    return holding(histories.values.toList()) {
+        val arranged = nodes.groupBy { it.path.first() }.map { (componentName, found) ->
+            arrange(layoutGroups(found), layout, histories[componentName])
+        }
+        markChanged(nodes)
+        "Laid out ${arranged.sum()} neuron(s)."
+    }
+}
+
+/** Each collection by itself, then the neurons that are in none of those collections together. */
+private fun layoutGroups(nodes: List<Node>): List<LayoutGroup> {
+    val collections = nodes.map { it.value }.filterIsInstance<NeuronCollection>().distinct()
+    val inCollections = collections.flatMap { it.neuronList }.toSet()
+    val others = nodes.map { it.value }.filterIsInstance<Neuron>().distinct().filter { it !in inCollections }
+    return (collections.map { LayoutGroup(it.neuronList.toList(), it) } + LayoutGroup(others)).filter { it.neurons.isNotEmpty() }
+}
+
+/**
+ * Apply [layout] to each of [groups], which are in one network, and record that in [history] if there is one. A
+ * collection keeps the layout as its own, as it does when one is applied in the GUI.
+ *
+ * @return how many neurons were arranged
+ */
+private fun arrange(groups: List<LayoutGroup>, layout: Layout, history: UndoManager?): Int {
+    val neurons = groups.flatMap { it.neurons }.distinct()
+    val collections = groups.mapNotNull { it.collection }
+    val locationsBefore = neurons.map { it.location }
+    val layoutsBefore = collections.map { it.layout }
+    groups.forEach { group ->
+        val own = layout.copy()
+        own.setInitialLocation(group.neurons.topLeftLocation)
+        own.layoutNeurons(group.neurons)
+        group.collection?.layout = own
+    }
+    val locationsAfter = neurons.map { it.location }
+    val layoutsAfter = collections.map { it.layout }
+    history?.addUndoableAction(
+        description = "Lay out ${neurons.size} neuron(s)",
+        undo = {
+            neurons.zip(locationsBefore).forEach { (neuron, location) -> neuron.location = location }
+            collections.zip(layoutsBefore).forEach { (collection, before) -> collection.layout = before }
+        },
+        redo = {
+            neurons.zip(locationsAfter).forEach { (neuron, location) -> neuron.location = location }
+            collections.zip(layoutsAfter).forEach { (collection, after) -> collection.layout = after }
+        }
+    )
+    return neurons.size
+}
+
+/**
+ * Set the settings given for a layout. Giving a number of columns turns off choosing it automatically, which would
+ * otherwise override it, unless the line sets that too.
+ */
+private fun applyLayoutSettings(layout: Layout, options: Map<String, String>) {
+    val defaults = settingsOf(layout)
+    val unknown = applySettings(layout, options)
+    unknown.keys.firstOrNull()?.let { fail("${layout.name} layout has no setting $it. Settings, with their defaults: $defaults") }
+    val given = options.keys.mapNotNull { findProperty(layout, it)?.name }
+    if ("numColumns" !in given) return
+    if ((findProperty(layout, "numColumns")?.value as Int) < 1) fail("numColumns must be at least 1.")
+    if ("autoColumns" !in given) assign(layout, "autoColumns", "false")
 }
 
 private suspend fun CommandShell.addNeurons(arguments: Arguments): String {

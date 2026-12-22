@@ -73,7 +73,7 @@ application {
 }
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_17
+    sourceCompatibility = JavaVersion.VERSION_21
 }
 
 repositories {
@@ -282,7 +282,7 @@ tasks.register<JavaExec>("uiSnapshot") {
 
 tasks.withType<KotlinCompile>().configureEach {
     compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
         freeCompilerArgs.addAll("-jvm-default=no-compatibility")
     }
 }
@@ -680,46 +680,51 @@ val runScriptFile = File.createTempFile("run", ".sh").apply {
         """
         #!/bin/bash
 
-        # Check if Java is installed and if the version is 17 or higher
+        # Check if Java is installed and if the version is 21 or higher
         java_version=${'$'}(java -version 2>&1 | head -n 1 | awk -F\" '{print ${'$'}2}' | awk -F\\. '{print ${'$'}1}')
-        jdk_folder="jdk-17"
-        if [[ -z "${dollar}java_version" ]] || [[ "${dollar}java_version" -lt 17 ]]; then
-            if [[ ! -d "${dollar}jdk_folder" ]]; then
-                echo "Java 17 or higher not found. Downloading Azul Zulu JDK 17..."
-                os_name=${dollar}(uname -s)
-                os_arch=${dollar}(uname -m)
+        if [[ -z "${dollar}java_version" ]] || [[ "${dollar}java_version" -lt 21 ]]; then
+            os_name=${dollar}(uname -s)
+            os_arch=${dollar}(uname -m)
+            jre_folder="jre-21"
+            java_path="./${dollar}jre_folder/bin/java"
 
-                if [[ "${dollar}os_name" == "Linux" ]]; then
-                    if [[ "${dollar}os_arch" == "x86_64" ]]; then
-                        jdk_url="https://cdn.azul.com/zulu/bin/zulu17.30.15-ca-jdk17.0.1-linux_x64.tar.gz"
-                    elif [[ "${dollar}os_arch" == "aarch64" ]]; then
-                        jdk_url="https://cdn.azul.com/zulu/bin/zulu17.30.15-ca-jdk17.0.1-linux_aarch64.tar.gz"
-                    fi
-                elif [[ "${dollar}os_name" == "Darwin" ]]; then
-                    if [[ "${dollar}os_arch" == "x86_64" ]]; then
-                        jdk_url="https://cdn.azul.com/zulu/bin/zulu17.30.15-ca-jdk17.0.1-macosx_x64.tar.gz"
-                    elif [[ "${dollar}os_arch" == "arm64" ]]; then
-                        jdk_url="https://cdn.azul.com/zulu/bin/zulu17.30.15-ca-jdk17.0.1-macosx_aarch64.tar.gz"
-                    fi
-                fi
+            case "${dollar}os_name" in
+                Linux) jre_os="linux" ;;
+                Darwin)
+                    jre_os="mac"
+                    java_path="./${dollar}jre_folder/Contents/Home/bin/java"
+                    ;;
+            esac
+            case "${dollar}os_arch" in
+                x86_64) jre_arch="x64" ;;
+                aarch64|arm64) jre_arch="aarch64" ;;
+            esac
 
-                if [[ -z "${dollar}jdk_url" ]]; then
+            if [[ ! -x "${dollar}java_path" ]]; then
+                if [[ -z "${dollar}jre_os" ]] || [[ -z "${dollar}jre_arch" ]]; then
                     echo "Unsupported platform: ${dollar}os_name ${dollar}os_arch"
                     exit 1
                 fi
 
-                mkdir -p "${dollar}jdk_folder"
+                echo "Java 21 or higher not found. Downloading Eclipse Temurin 21..."
+                # Redirects to the newest Java 21 release, so new downloads include current security fixes
+                jre_url="https://api.adoptium.net/v3/binary/latest/21/ga/${dollar}jre_os/${dollar}jre_arch/jre/hotspot/normal/eclipse"
+                mkdir -p "${dollar}jre_folder"
 
                 if command -v wget >/dev/null 2>&1; then
-                    wget -q -O - "${dollar}jdk_url" | tar xz -C "${dollar}jdk_folder" --strip-components=1
+                    wget -q -O - "${dollar}jre_url" | tar xz -C "${dollar}jre_folder" --strip-components=1
                 elif command -v curl >/dev/null 2>&1; then
-                    curl -Ls "${dollar}jdk_url" | tar xz -C "${dollar}jdk_folder" --strip-components=1
+                    curl -fLs "${dollar}jre_url" | tar xz -C "${dollar}jre_folder" --strip-components=1
                 else
                     echo "Neither wget nor curl is available. Please install one of them and try again."
                     exit 1
                 fi
+
+                if [[ ! -x "${dollar}java_path" ]]; then
+                    echo "The Java download failed. Check your internet connection, or install Java 21 or higher."
+                    exit 1
+                fi
             fi
-            java_path="./${dollar}jdk_folder/bin/java"
         else
             java_path="java"
         fi
@@ -966,10 +971,10 @@ val appDirPath = "${appImageDir}/Simbrain.AppDir"
 // Determine target architecture for AppImage (defaults to x86_64)
 val appImageArch: String = linuxArch ?: "x86_64"
 
-// JRE download URLs for Adoptium Temurin 17
+// JRE download URLs for Adoptium Temurin 21
 val temurinJreUrls = mapOf(
-    "x86_64" to "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.13%2B11/OpenJDK17U-jre_x64_linux_hotspot_17.0.13_11.tar.gz",
-    "aarch64" to "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.13%2B11/OpenJDK17U-jre_aarch64_linux_hotspot_17.0.13_11.tar.gz"
+    "x86_64" to "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_linux_hotspot_21.0.13.1_2.tar.gz",
+    "aarch64" to "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_aarch64_linux_hotspot_21.0.13.1_2.tar.gz"
 )
 
 // AppImageTool URLs
@@ -984,16 +989,17 @@ val appImageToolUrls = mapOf(
 tasks.register("downloadJreForAppImage") {
     val jreUrl = temurinJreUrls[appImageArch] ?: throw GradleException("Unsupported architecture: $appImageArch")
     val jreDownloadDir = file("${buildDir}/jre-download")
-    val jreTarball = file("${jreDownloadDir}/jre-${appImageArch}.tar.gz")
+    val jreTarball = file("${jreDownloadDir}/${jreUrl.substringAfterLast('/')}")
     val jreExtractDir = file("${buildDir}/jre-${appImageArch}")
 
+    inputs.property("jreUrl", jreUrl)
     outputs.dir(jreExtractDir)
 
     doLast {
         jreDownloadDir.mkdirs()
 
         if (!jreTarball.exists()) {
-            println("Downloading JRE 17 for ${appImageArch}...")
+            println("Downloading JRE 21 for ${appImageArch}...")
             ant.withGroovyBuilder {
                 "get"("src" to jreUrl, "dest" to jreTarball, "verbose" to true)
             }

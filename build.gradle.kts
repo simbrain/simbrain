@@ -80,9 +80,11 @@ repositories {
     mavenCentral()
 }
 
-val openBlasVersion = "0.3.34-1.5.14"
-val javacppVersion = "1.5.14"
-val arpackVersion = "3.9.1-1.5.14"
+// Before raising these, check that Apple still notarizes the macosx-x86_64 OpenBLAS library. Releases 0.3.30-1.5.12
+// through 0.3.34-1.5.14 are built with the macOS 10.8 SDK, and notarization requires 10.9 or later.
+val openBlasVersion = "0.3.28-1.5.11"
+val javacppVersion = "1.5.11"
+val arpackVersion = "3.9.1-1.5.11"
 
 val excludeNatives: Action<ExternalModuleDependency> = Action {
     exclude(group = "org.bytedeco", module = "openblas")

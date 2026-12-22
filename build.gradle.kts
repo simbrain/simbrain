@@ -802,11 +802,31 @@ val espeakNgSourceArchive = file("${buildDir}/espeak-ng-src/espeak-ng-${espeakNg
 val espeakNgSourceDir = file("${buildDir}/espeak-ng-src/espeak-ng-${espeakNgVersion}")
 val espeakNgInstallDir = file("${buildDir}/espeak-ng/${espeakNgPlatform}")
 
+/**
+ * eSpeak-ng 1.52.0 uses `__has_include_next`, which the Visual Studio 2026 compiler rejects. This makes the same edit as
+ * eSpeak-ng commit 021e4653d, and can go once [espeakNgVersion] is a release that includes it.
+ */
+fun patchEspeakNgForMsvc() {
+    listOf("endian.h", "getopt.h", "unistd.h").forEach { name ->
+        val header = File(espeakNgSourceDir, "src/include/compat/$name")
+        val text = header.readText()
+        if ("#ifndef __has_include_next" !in text) {
+            val check = "#if __has_include_next("
+            require(check in text) { "Expected $check in ${header.absolutePath}" }
+            header.writeText(text.replaceFirst(
+                check,
+                "#ifndef __has_include_next\n#define __has_include_next(header) 0\n#endif\n\n$check"
+            ))
+        }
+    }
+}
+
 tasks.register("fetchEspeakNgSource") {
     outputs.dir(espeakNgSourceDir)
 
     doLast {
         if (espeakNgSourceDir.exists() && File(espeakNgSourceDir, "CMakeLists.txt").exists()) {
+            patchEspeakNgForMsvc()
             return@doLast
         }
         espeakNgSourceArchive.parentFile.mkdirs()
@@ -832,6 +852,7 @@ tasks.register("fetchEspeakNgSource") {
             workingDir = espeakNgSourceArchive.parentFile
             commandLine("tar", "-xzf", espeakNgSourceArchive.absolutePath)
         }
+        patchEspeakNgForMsvc()
     }
 }
 

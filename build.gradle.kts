@@ -18,7 +18,7 @@ plugins {
     application
     kotlin("jvm") version "2.5.0"
     id("ua.eshepelyuk.ManifestClasspath") version "1.0.0"
-    id("com.github.johnrengelman.shadow") version "7.1.2"
+    id("com.gradleup.shadow") version "8.3.9"
 }
 
 // Dynamic version from CI property or git tag, with fallback for local dev
@@ -80,9 +80,9 @@ repositories {
     mavenCentral()
 }
 
-val openBlasVersion = "0.3.26-1.5.10"
-val javacppVersion = "1.5.10"
-val arpackVersion = "3.9.1-1.5.10"
+val openBlasVersion = "0.3.34-1.5.14"
+val javacppVersion = "1.5.14"
+val arpackVersion = "3.9.1-1.5.14"
 
 val excludeNatives: Action<ExternalModuleDependency> = Action {
     exclude(group = "org.bytedeco", module = "openblas")
@@ -94,8 +94,8 @@ dependencies {
 
     // Kotlin
     implementation("org.jetbrains.kotlin:kotlin-reflect:2.5.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
 
     // Smile
     implementation(
@@ -158,10 +158,10 @@ dependencies {
     }
 
     // JUnit
-    testImplementation("org.junit.jupiter:junit-jupiter:5.9.0")
-    testImplementation(platform("org.junit:junit-bom:5.7.1"))
-    testImplementation("org.junit.jupiter:junit-jupiter:5.9.0")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    testImplementation(platform("org.junit:junit-bom:5.14.5"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
 
     // https://mvnrepository.com/artifact/org.apache.commons/commons-math3
     implementation(group = "org.apache.commons", name = "commons-math3", version = "3.6.1")
@@ -170,7 +170,7 @@ dependencies {
     implementation(group = "org.apache.commons", name = "commons-compress", version = "1.28.0")
 
     // jsoup HTML parser library @ https://jsoup.org/
-    implementation("org.jsoup:jsoup:1.15.4")
+    implementation("org.jsoup:jsoup:1.24.1")
 
     // https://mvnrepository.com/artifact/org.ostermiller/utils
     implementation(group = "org.ostermiller", name = "utils", version = "1.07.00")
@@ -178,12 +178,12 @@ dependencies {
     // https://mvnrepository.com/artifact/org.tinylog/tinylog/1.3.6
     implementation(group = "org.tinylog", name = "tinylog", version = "1.3.6")
     // https://mvnrepository.com/artifact/org.tinylog/tinylog-impl
-    runtimeOnly(group = "org.tinylog", name = "tinylog-impl", version = "2.6.1")
+    runtimeOnly(group = "org.tinylog", name = "tinylog-impl", version = "2.8.1")
     // https://mvnrepository.com/artifact/org.tinylog/slf4j-tinylog
-    runtimeOnly(group = "org.tinylog", name = "slf4j-tinylog", version = "2.6.1")
+    runtimeOnly(group = "org.tinylog", name = "slf4j-tinylog", version = "2.8.1")
 
     // https://mvnrepository.com/artifact/com.thoughtworks.xstream/xstream
-    implementation(group = "com.thoughtworks.xstream", name = "xstream", version = "1.4.20")
+    implementation(group = "com.thoughtworks.xstream", name = "xstream", version = "1.4.21")
 
     // https://mvnrepository.com/artifact/org.piccolo2d/piccolo2d-extras
     implementation(group = "org.piccolo2d", name = "piccolo2d-extras", version = "3.0.1")
@@ -196,29 +196,29 @@ dependencies {
     implementation(group = "org.swinglabs", name = "swingx-core", version = "1.6.2-2")
 
     // https://mvnrepository.com/artifact/com.miglayout/miglayout-swing
-    implementation(group = "com.miglayout", name = "miglayout-swing", version = "11.0")
+    implementation(group = "com.miglayout", name = "miglayout-swing", version = "11.4.3")
 
     // https://mvnrepository.com/artifact/com.formdev/flatlaf
-    implementation(group = "com.formdev", name = "flatlaf", version = "3.5.4")
+    implementation(group = "com.formdev", name = "flatlaf", version = "3.8")
 
     // https://mvnrepository.com/artifact/com.formdev/flatlaf-extras
     // FlatSVGIcon: scalable, theme-adaptive (ColorFilter) icon rendering.
-    implementation(group = "com.formdev", name = "flatlaf-extras", version = "3.5.4")
+    implementation(group = "com.formdev", name = "flatlaf-extras", version = "3.8")
 
     // https://mvnrepository.com/artifact/com.fifesoft/rsyntaxtextarea
-    implementation(group = "com.fifesoft", name = "rsyntaxtextarea", version = "3.4.0")
+    implementation(group = "com.fifesoft", name = "rsyntaxtextarea", version = "4.1.0")
 
 
-    implementation(group = "org.jetbrains", name = "markdown", version = "0.7.3")
+    implementation(group = "org.jetbrains", name = "markdown", version = "0.7.18")
 
     // https://mvnrepository.com/artifact/org.json/json
-    implementation("org.json:json:20240303")
+    implementation("org.json:json:20261213")
 
     // JNA — calls into bundled libespeak-ng from PhonemeSynthesizer.
-    implementation("net.java.dev.jna:jna:5.14.0")
+    implementation("net.java.dev.jna:jna:5.19.1")
 
     // HuggingFace tokenizer.json loading (standalone JNI binding to the Rust tokenizers lib)
-    implementation("ai.djl.huggingface:tokenizers:0.33.0")
+    implementation("ai.djl.huggingface:tokenizers:0.41.0")
 
 }
 

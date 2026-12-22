@@ -27,6 +27,7 @@ import org.simbrain.network.gui.subnetworkProtectedModels
 import org.simbrain.network.layouts.GridLayout
 import org.simbrain.network.layouts.Layout
 import org.simbrain.util.UndoManager
+import org.simbrain.util.Utils
 import org.simbrain.util.callNoArgConstructor
 import org.simbrain.util.propertyeditor.CopyableObject
 import org.simbrain.util.propertyeditor.EditableObject
@@ -862,16 +863,10 @@ val workspaceCommands: CommandRegistry = commands {
     ) { args ->
         if (args.size > 1) fail("Usage: help [command]")
         if (args.isEmpty()) {
-            inHelpOrder(registry).groupBy { it.group }.entries.joinToString("\n") { (group, members) ->
+            // helpNotes covers the commands in Other
+            inHelpOrder(registry).filter { it.group != "Other" }.groupBy { it.group }.entries.joinToString("\n") { (group, members) ->
                 group + "\n" + members.joinToString("\n") { "  " + styledUsage(it) }
-            } + "\n\nA line is a command, its target, then key=value options: ${bold("add neurons 10 in=net1")}\n" +
-                    "<x> is required, [x] optional. help <command> for details, help where for conditions.\n" +
-                    "examples and tour give lines to paste in.\n" +
-                    "Paths: net1/Neuron_1, .. up, / workspace, * ? match, ** any depth, {1..5} range, @ GUI selection.\n" +
-                    "Numbers can be expressions, as in rand()*10 (help set). | grep <text> filters output.\n" +
-                    "Tab completes. Up arrow recalls earlier lines, Ctrl+R searches them. Ctrl+C or Esc cancels.\n" +
-                    "history numbers them. !! runs the last one again, !5 line 5, !add the last starting with add.\n" +
-                    "Cmd+F, or Ctrl+F off the Mac, finds text in what is shown here."
+            } + "\n\n" + helpNotes()
         } else if (args.first() == "where") {
             whereHelp(registry)
         } else {
@@ -889,6 +884,56 @@ private class Arguments(val words: List<String>, val options: Map<String, String
         fun parse(args: List<String>): Arguments {
             val (options, words) = args.partition { "=" in it }
             return Arguments(words, options.associate { it.substringBefore("=") to it.substringAfter("=") })
+        }
+    }
+}
+
+/** What `help` says below the list of commands: a heading for each topic, then a line for each point. */
+private fun helpNotes(): String {
+    val topics = listOf(
+        "Command lines" to listOf(
+            "add neurons 10 in=net1" to "a command, its target, then key=value options",
+            "<x>" to "required",
+            "[x]" to "optional",
+            "rand()*10" to "numbers can be expressions (see help set)",
+            "| grep <text>" to "filter the output"
+        ),
+        "Paths" to listOf(
+            "net1/Neuron_1" to "an object in net1",
+            ".." to "up a level",
+            "/" to "the workspace",
+            "* ?" to "match any text, or one character",
+            "**" to "match at any depth",
+            "{1..5}" to "a range",
+            "@" to "what is selected in the GUI"
+        ),
+        "Keys" to listOf(
+            "Tab" to "complete",
+            "Up arrow" to "recall earlier lines",
+            "Ctrl+R" to "search earlier lines",
+            "Ctrl+C or Esc" to "cancel"
+        ),
+        "Screen" to listOf(
+            "cls" to "clear the screen",
+            (if (Utils.isMacOSX()) "Cmd+F" else "Ctrl+F") to "find text shown here"
+        ),
+        "History" to listOf(
+            "history [count]" to "list earlier lines, numbered",
+            "!!" to "run the last line again",
+            "!5" to "run line 5 again",
+            "!add" to "run the last line starting with add"
+        ),
+        "More help" to listOf(
+            "help <command>" to "details of a command",
+            "help where" to "conditions",
+            "examples [command]" to "example lines to paste in",
+            "tour" to "build a small network step by step"
+        )
+    )
+    val width = topics.maxOf { (_, points) -> points.maxOf { it.first.length } } + 2
+    return topics.joinToString("\n\n") { (heading, points) ->
+        heading + "\n" + points.joinToString("\n") { (term, meaning) ->
+            "  " + bold(term) + " ".repeat(width - term.length) + meaning
         }
     }
 }

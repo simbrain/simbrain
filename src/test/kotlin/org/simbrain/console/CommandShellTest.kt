@@ -1709,7 +1709,14 @@ class CommandShellTest {
         val listing = shellWithNetwork().run("help")
         assertTrue(listing.startsWith("Add\n  add"), listing)
         assertTrue("\n  couple" in listing && "\nModify\n  set" in listing, listing)
-        listOf("Remove", "Inspect", "Run", "Other").forEach { assertTrue("\n$it\n" in listing, it) }
+        listOf("Remove", "Inspect", "Run").forEach { assertTrue("\n$it\n" in listing, it) }
+    }
+
+    @Test
+    fun `help lists every command`() {
+        val shell = shellWithNetwork()
+        val listed = shell.run("help").lines().filter { it.startsWith("  ") }.map { it.trim().substringBefore(" ") }
+        shell.registry.all.forEach { assertTrue(it.name in listed, it.name) }
     }
 
     @Test

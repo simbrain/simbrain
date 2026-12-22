@@ -15,7 +15,6 @@ import org.simbrain.network.subnetworks.SRNNetwork
 import org.simbrain.network.trainers.ClassificationDatasetEncoding
 import org.simbrain.network.trainers.createClassificationDataset
 import org.simbrain.util.point
-import smile.math.matrix.Matrix
 import java.awt.Component
 import java.awt.Dimension
 import javax.swing.JDialog
@@ -269,21 +268,6 @@ class KitchenSinkSnapshot : UiSnapshotDef {
             teaching.location = point(-600.0, 950.0)
             teaching.setContext(intArrayOf(0, 1, 2, 3, 4))
             teaching.forwardContext()
-
-            // Row 6 right: ActivationSequence (sequence image + programmatic row highlight).
-            val seq = ActivationSequence(sequenceSize = 7, inputSize = 4).apply {
-                label = "Activation sequence 7x4"
-            }
-            network.addNetworkModel(seq, usePlacementManager = false)
-            seq.location = point(300.0, 950.0)
-            // Deterministic spread across the 7x4 activation matrix so the colormap shows hot/cool.
-            val seqMatrix = Matrix(7, 4)
-            for (r in 0 until 7) for (c in 0 until 4) {
-                seqMatrix[r, c] = (((r * 4 + c) % 7) - 3) / 3.0
-            }
-            seq.activations = seqMatrix
-            // Exercise the programmatic cyan row highlight.
-            seq.highlightedRows = setOf(seq.sequenceSize - 1)
 
             // SKIPPED DeepNet: model class (kotlindl/DeepNet.kt), node class (DeepNetNode.kt), and the
             // NetworkPanel.createNode dispatch for it are all commented out — it cannot be instantiated

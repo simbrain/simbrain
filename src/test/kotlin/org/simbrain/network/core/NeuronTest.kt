@@ -48,14 +48,11 @@ class NeuronTest {
     @Test
     fun `input that arrives while a layer is clamped is not delivered later`() {
         val array = NeuronArray(1).apply { isClamped = true }
-        val sequence = ActivationSequence(2, 1).apply { isClamped = true }
-        listOf(array, sequence).forEach { layer ->
-            repeat(5) {
-                layer.addInputs(Matrix(layer.inputs.nrow(), layer.inputs.ncol(), 1.0))
-                with(net) { layer.update() }
-            }
-            assertEquals(0.0, layer.inputs[0, 0])
+        repeat(5) {
+            array.addInputs(Matrix(1, 1, 1.0))
+            with(net) { array.update() }
         }
+        assertEquals(0.0, array.inputs[0, 0])
     }
 
     @Test

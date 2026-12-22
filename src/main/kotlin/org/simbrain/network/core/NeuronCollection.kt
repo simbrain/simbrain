@@ -6,7 +6,6 @@ package org.simbrain.network.core
 
 import kotlinx.coroutines.Dispatchers
 import org.simbrain.network.events.NeuronCollectionEvents
-import org.simbrain.network.gui.nodes.ActivationSequenceProcessor
 import org.simbrain.network.layouts.GridLayout
 import org.simbrain.network.layouts.Layout
 import org.simbrain.network.layouts.LineLayout
@@ -520,9 +519,6 @@ class NeuronCollection : Layer, CopyableObject {
         rawMatrixAccumulator: HashMap<Matrix, Matrix>,
         probe: StructuredProbe?
     ): Matrix {
-        if (signalSource is ActivationSequenceProcessor) {
-            throw UnsupportedOperationException("ActivationSequenceProcessor not supported")
-        }
         val processErrorProbe = probe?.createMapProbe("processError")
         (neuronList.firstNotNullOf { it.updateRule } as? DifferentiableUpdateRule)?.getDerivative(inputs)?.let { deriv ->
             processErrorProbe?.write("deriv", deriv)

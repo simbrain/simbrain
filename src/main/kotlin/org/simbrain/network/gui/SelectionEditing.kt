@@ -22,7 +22,7 @@ internal val NetworkModel.supportsSelectionEditing: Boolean
         is InfoText -> false
         is NetworkTextObject -> true
         is Neuron, is Synapse, is GapJunction, is NeuronArray, is WeightMatrix,
-        is ActivationSequence, is TensorLayer, is ConvolutionConnector, is PoolingConnector,
+        is TensorLayer, is ConvolutionConnector, is PoolingConnector,
         is FlattenConnector, is NeuronCollection, is LanguageModel, is TinyLanguageModel,
         is Subnetwork -> true
         else -> false

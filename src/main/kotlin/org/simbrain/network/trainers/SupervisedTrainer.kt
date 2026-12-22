@@ -396,27 +396,8 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
                 val rowProbeContext = probeContext?.createMapProbe("trainRow-$rowNum")
                 inputLayer.setActivations(trainingSet.inputs[rowNum])
                 
-                // Handle target reshaping for ActivationSequence outputs
-                val targetVec = if (outputLayer is ActivationSequence) {
-                    // Reshape flattened target back to sequence format
-                    val flatTarget = trainingSet.targets[rowNum]
-                    val sequenceLayer = outputLayer as ActivationSequence
-                    val sequenceSize = sequenceLayer.sequenceSize
-                    val vocabSize = sequenceLayer.size
-                    
-                    // Reshape from (1, sequenceSize * vocabSize) to (sequenceSize, vocabSize)
-                    val reshapedTarget = Matrix(sequenceSize, vocabSize)
-                    for (seqPos in 0 until sequenceSize) {
-                        for (vocabPos in 0 until vocabSize) {
-                            val flatIndex = seqPos * vocabSize + vocabPos
-                            reshapedTarget[seqPos, vocabPos] = flatTarget[flatIndex]
-                        }
-                    }
-                    reshapedTarget
-                } else {
-                    trainingSet.targets[rowNum].toColumnVector()
-                }
-                
+                val targetVec = trainingSet.targets[rowNum].toColumnVector()
+
                 with(network) {
                     forwardPass()
                     rowProbeContext?.write("forwardPassOutputActivations", outputLayer.activations.clone())
@@ -546,36 +527,10 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
      */
     open suspend fun computeTestError(): Double {
         return supervisedNetwork.testingSet.sumOf { (input, target) ->
-            // Handle input reshaping for ActivationSequence inputs
-            if (supervisedNetwork.inputLayer is ActivationSequence) {
-                supervisedNetwork.inputLayer.setActivations(input)
-            } else {
-                supervisedNetwork.inputLayer.activations = input.toColumnVector()
-            }
+            supervisedNetwork.inputLayer.activations = input.toColumnVector()
             with(network) { supervisedNetwork.forwardPass() }
             val output = supervisedNetwork.outputLayer.activations
-            
-            // Handle target reshaping for ActivationSequence outputs
-            val reshapedTarget = if (supervisedNetwork.outputLayer is ActivationSequence) {
-                // Reshape flattened target back to sequence format
-                val sequenceLayer = supervisedNetwork.outputLayer as ActivationSequence
-                val sequenceSize = sequenceLayer.sequenceSize
-                val vocabSize = sequenceLayer.size
-                
-                // Reshape from (sequenceSize * vocabSize, 1) to (sequenceSize, vocabSize)
-                val reshapedTarget = Matrix(sequenceSize, vocabSize)
-                for (seqPos in 0 until sequenceSize) {
-                    for (vocabPos in 0 until vocabSize) {
-                        val flatIndex = seqPos * vocabSize + vocabPos
-                        reshapedTarget[seqPos, vocabPos] = target[flatIndex]
-                    }
-                }
-                reshapedTarget
-            } else {
-                target.toColumnVector()
-            }
-            
-            config.lossFunction.scalarLoss(output, reshapedTarget)
+            config.lossFunction.scalarLoss(output, target.toColumnVector())
         } / supervisedNetwork.testingSet.size
     }
 
@@ -584,36 +539,10 @@ open class SupervisedTrainer(val network: Network, val supervisedNetwork: Superv
      */
     open suspend fun computeTestAccuracy(): Double {
         return supervisedNetwork.testingSet.mapNotNull { (input, target) ->
-            // Handle input reshaping for ActivationSequence inputs
-            if (supervisedNetwork.inputLayer is ActivationSequence) {
-                supervisedNetwork.inputLayer.setActivations(input)
-            } else {
-                supervisedNetwork.inputLayer.activations = input.toColumnVector()
-            }
+            supervisedNetwork.inputLayer.activations = input.toColumnVector()
             with(network) { supervisedNetwork.forwardPass() }
             val output = supervisedNetwork.outputLayer.activations
-            
-            // Handle target reshaping for ActivationSequence outputs
-            val reshapedTarget = if (supervisedNetwork.outputLayer is ActivationSequence) {
-                // Reshape flattened target back to sequence format
-                val sequenceLayer = supervisedNetwork.outputLayer as ActivationSequence
-                val sequenceSize = sequenceLayer.sequenceSize
-                val vocabSize = sequenceLayer.size
-                
-                // Reshape from (sequenceSize * vocabSize, 1) to (sequenceSize, vocabSize)
-                val reshapedTarget = Matrix(sequenceSize, vocabSize)
-                for (seqPos in 0 until sequenceSize) {
-                    for (vocabPos in 0 until vocabSize) {
-                        val flatIndex = seqPos * vocabSize + vocabPos
-                        reshapedTarget[seqPos, vocabPos] = target[flatIndex]
-                    }
-                }
-                reshapedTarget
-            } else {
-                target.toColumnVector()
-            }
-            
-            classificationAccuracy(output, reshapedTarget)
+            classificationAccuracy(output, target.toColumnVector())
         }.let { validAccuracies ->
             if (validAccuracies.isEmpty()) 0.0 else validAccuracies.sum() / validAccuracies.size
         }

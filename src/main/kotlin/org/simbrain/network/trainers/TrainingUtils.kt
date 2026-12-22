@@ -11,7 +11,6 @@
 package org.simbrain.network.trainers
 
 import org.simbrain.network.core.*
-import org.simbrain.network.gui.nodes.ActivationSequenceProcessor
 import org.simbrain.network.updaterules.SoftmaxRule
 import org.simbrain.util.*
 import org.simbrain.util.propertyeditor.EditableObject
@@ -22,31 +21,7 @@ import kotlin.math.ln
 import kotlin.random.Random
 
 fun WeightMatrix.computeWeightDeltas(errorSignal: Matrix): Matrix {
-
-    val sourceIsActivationSequenceProcessor = source is ActivationSequenceProcessor
-    val targetIsActivationSequenceProcessor = target is ActivationSequenceProcessor
-
-    // source is sequence and target is vector
-    if (sourceIsActivationSequenceProcessor && !targetIsActivationSequenceProcessor) {
-        // sum of outer products across rows of activation sequence
-        return source.activations.rows.map { row ->
-            errorSignal.mm(row)
-        }.reduce { acc, matrix ->
-            acc.add(matrix)
-        }
-    }
-
-    // source and target are vectors
-    if (!sourceIsActivationSequenceProcessor && !targetIsActivationSequenceProcessor) {
-        return errorSignal.mm(source.activations.transpose())
-    }
-
-    // source and target are sequences
-    if (sourceIsActivationSequenceProcessor && targetIsActivationSequenceProcessor) {
-        return errorSignal.transpose().mm(source.activations)
-    }
-
-    throw IllegalArgumentException("Invalid source and target types: ${source::class.simpleName} and ${target::class.simpleName}")
+    return errorSignal.mm(source.activations.transpose())
 }
 
 fun SynapseGroup.computeWeightDeltas(errorSignal: Matrix): Matrix {
@@ -56,14 +31,9 @@ fun SynapseGroup.computeWeightDeltas(errorSignal: Matrix): Matrix {
 fun WeightMatrix.backpropagateError(errorSignal: Matrix): Matrix {
     // Backpropagate the error signal through the weights to get a new error vector
     //println("Propagating errors through ${source.displayName} [${errorSignal.flatten().joinToString(", ") { it.format(2) }}]")
-    return if (target is ActivationSequenceProcessor) {
-        // sequence of errors * wm
-        errorSignal.mm(weights)
-    } else {
-        // error vector * wm
-        // Prefer this to errorSignal.T.mm(wm).T because that requires an extra transpose
-        weights.transpose().mm(errorSignal)
-    }
+    // error vector * wm
+    // Prefer this to errorSignal.T.mm(wm).T because that requires an extra transpose
+    return weights.transpose().mm(errorSignal)
 }
 
 fun SynapseGroup.backpropagateError(errorSignal: Matrix): Matrix {
@@ -523,9 +493,6 @@ fun LinkedHashSet<Layer>.accumulateBPTT(
         "Sequence has ${inputSequence.size} inputs but ${targetSequence.size} targets"
     }
     temporalConnectors.forEach { wm ->
-        require(wm.source !is ActivationSequenceProcessor && wm.target !is ActivationSequenceProcessor) {
-            "Temporal connectors must join plain vector layers, but ${wm.displayName} does not"
-        }
         require(wm.source in this && wm.target in this) {
             "Temporal connector ${wm.displayName} reaches outside the update path being trained"
         }

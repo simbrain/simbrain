@@ -2,7 +2,6 @@ package org.simbrain.network.core
 
 import org.simbrain.network.events.NeuronArrayEvents
 import org.simbrain.network.gui.dialogs.NetworkPreferences
-import org.simbrain.network.gui.nodes.ActivationSequenceProcessor
 import org.simbrain.network.trainers.StructuredProbe
 import org.simbrain.network.updaterules.LinearRule
 import org.simbrain.network.updaterules.NeuronUpdateRule
@@ -473,10 +472,6 @@ class NeuronArray(inputSize: Int) : ArrayLayer(inputSize), EditableObject, Attri
         rawMatrixAccumulator: HashMap<Matrix, Matrix>,
         probe: StructuredProbe?
     ): Matrix {
-
-        if (signalSource is ActivationSequenceProcessor) {
-            throw UnsupportedOperationException("ActivationSequenceProcessor not supported")
-        }
 
         val processErrorProbe = probe?.createMapProbe("processError")
 

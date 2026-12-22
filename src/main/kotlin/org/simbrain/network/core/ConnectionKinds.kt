@@ -70,7 +70,7 @@ val synapseConnection = ConnectionKind(
 )
 
 val weightMatrixConnection = ConnectionKind(
-    "a weight matrix", "neuron groups, neuron arrays, or activation sequences",
+    "a weight matrix", "neuron groups or neuron arrays",
     endsFor = { listOfNotNull(it as? Layer) },
     isJoined = { source, target -> source.outgoingConnectors.any { it is WeightMatrix && it.target === target } }
 )

@@ -53,7 +53,6 @@ object NetworkTheme {
         val weightMatrixBoundary: Color,
         val receptiveFieldTrace: Color,
         val backwardTrace: Color,
-        val rowHighlight: Color,
         /** Categorical identity colors for small heterogeneous slice sets (a fused projection's chunks). */
         val chunkColors: List<Color>,
     )
@@ -84,7 +83,6 @@ object NetworkTheme {
         weightMatrixBoundary = Color(0xB86E00),
         receptiveFieldTrace = Color(0xB86E00),
         backwardTrace = Color(0x2C6FB5),
-        rowHighlight = Color(0, 200, 255, 160),
         chunkColors = listOf(Color(0x00897B), Color(0x7B1FA2), Color(0xC2185B)),
     )
 
@@ -114,7 +112,6 @@ object NetworkTheme {
         weightMatrixBoundary = Color(0xF2A33C),
         receptiveFieldTrace = Color(0xF2A33C),
         backwardTrace = Color(0x6FB1E6),
-        rowHighlight = Color(90, 210, 255, 160),
         chunkColors = listOf(Color(0x46B8A9), Color(0xB07BD6), Color(0xE0669A)),
     )
 

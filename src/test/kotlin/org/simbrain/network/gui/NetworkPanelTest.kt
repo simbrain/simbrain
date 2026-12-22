@@ -19,12 +19,12 @@ import org.junit.jupiter.api.Test
 import org.simbrain.util.awaitUntil
 import org.simbrain.network.NetworkComponent
 import org.simbrain.network.connections.Sparse
-import org.simbrain.network.core.ActivationSequence
 import org.simbrain.network.core.Network
 import org.simbrain.network.core.Neuron
 import org.simbrain.network.core.NeuronCollection
 import org.simbrain.network.core.SynapseGroup
 import org.simbrain.network.gui.nodes.SynapseNode
+import org.simbrain.network.subnetworks.FeedForward
 import javax.swing.SwingUtilities
 
 class NetworkPanelTest {
@@ -130,19 +130,19 @@ class NetworkPanelTest {
     @Test
     fun `a panel built over an existing network creates connector nodes after their endpoints`() = runBlocking {
         val net = Network()
-        // an activation sequence sorts after connectors in updating order, so this matrix's endpoint would
+        // a subnetwork sorts after connectors in updating order, so this matrix's endpoint inside one would
         // otherwise be reached only after the matrix during reconstruction
-        val sequence = ActivationSequence(3, 4)
+        val feedForward = FeedForward(intArrayOf(3, 4), null)
         val array = NeuronArray(2)
-        val weightMatrix = WeightMatrix(sequence, array)
-        net.addNetworkModels(sequence, array, weightMatrix)
+        val weightMatrix = WeightMatrix(feedForward.outputLayer, array)
+        net.addNetworkModels(feedForward, array, weightMatrix)
 
         val start = System.nanoTime()
         val np = NetworkPanel(NetworkComponent("Test", net))
         val elapsedMs = (System.nanoTime() - start) / 1_000_000
 
         assertNotNull(np.modelNodeMap.getImmediately<ScreenElement>(weightMatrix))
-        assertNotNull(np.modelNodeMap.getImmediately<ScreenElement>(sequence))
+        assertNotNull(np.modelNodeMap.getImmediately<ScreenElement>(feedForward.outputLayer))
         assertTrue(elapsedMs < 5000, "reconstruction should not wait out the endpoint lookup's timeout, took $elapsedMs ms")
     }
 

@@ -1145,9 +1145,6 @@ class NetworkActions(val networkPanel: NetworkPanel) {
         if (source == target) {
             reasons.add("Source and target cannot be the same")
         }
-        if (source is ActivationSequence || target is ActivationSequence) {
-            reasons.add("Activation sequences are not currently supported")
-        }
         if (source != null && target != null) {
             try {
                 computeOrderedUpdatePath(setOf(source), target)

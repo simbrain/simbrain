@@ -43,7 +43,7 @@ object Clipboard {
     /** The model types [paste]'s `createCopies` knows how to copy. */
     fun canCopy(model: NetworkModel): Boolean = when (model) {
         is Neuron, is Synapse, is GapJunction, is NetworkTextObject, is NeuronCollection, is SupervisedModel,
-        is NeuronArray, is ActivationSequence, is WeightMatrix, is SynapseGroup, is Subnetwork,
+        is NeuronArray, is WeightMatrix, is SynapseGroup, is Subnetwork,
         is LanguageModel, is TinyLanguageModel -> true
         else -> false
     }
@@ -186,11 +186,6 @@ object Clipboard {
                             add(SupervisedModel(layerMappings[item.inputLayer]!!, layerMappings[item.outputLayer]!!))
                         }
                         is NeuronArray -> {
-                            val copy = item.copy()
-                            layerMappings[item] = copy
-                            add(copy)
-                        }
-                        is ActivationSequence -> {
                             val copy = item.copy()
                             layerMappings[item] = copy
                             add(copy)

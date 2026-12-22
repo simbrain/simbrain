@@ -62,7 +62,6 @@ val networkModelTypes: List<NetworkModelType> = listOf(
     NetworkModelType("array", "neuron array", "a neuron array") { NeuronArray.CreationTemplate() },
     NetworkModelType("tensor", "tensor layer", "a tensor (CNN layer)") { TensorLayer.CreationTemplate() },
     NetworkModelType("classifier", "classifier", "a classifier") { ClassifierNetwork.ClassifierCreator() },
-    NetworkModelType("sequence", "activation sequence", "an activation sequence") { ActivationSequence.CreationTemplate() },
     NetworkModelType("languagemodel", "language model", "a language model (LFM2.5-230M)") { LanguageModel.CreationTemplate() },
     NetworkModelType(
         "tinylanguagemodel", "tiny language model", "a small trainable language model with an op-level teaching interior"

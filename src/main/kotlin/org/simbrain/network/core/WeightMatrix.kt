@@ -2,7 +2,6 @@ package org.simbrain.network.core
 
 import org.simbrain.network.gui.dialogs.NetworkPreferences
 import org.simbrain.network.gui.dialogs.NetworkPreferences.weightRandomizer
-import org.simbrain.network.gui.nodes.ActivationSequenceProcessor
 import org.simbrain.network.learningrules.StaticSynapseRule
 import org.simbrain.network.learningrules.SynapseUpdateRule
 import org.simbrain.network.spikeresponders.NonResponder
@@ -289,19 +288,12 @@ class WeightMatrix(source: Layer, target: Layer) : Connector(source, target) {
      * Most targets read them summed, by calling [getSummedPSRs]. Without a spike responder the sums are computed
      * directly as a matrix-vector product, and [psrMatrix] is filled only if it is read. With a spike responder, the
      * responder writes [psrMatrix] and its rows are summed.
-     * Some targets like [ActivationSequence] bypass the PSRMatrix and compute a matrix product directly.
      */
     context(Network)
     override fun updatePSR(): Unit = synchronized(psrLock) {
         if (spikeResponder is NonResponder) {
 
-            val sourceActivations = if (source is ActivationSequenceProcessor) {
-                // For activation sequence case, use the last row
-                source.activations.row(source.activations.nrow() -1).toColumnVector()
-            } else {
-                // Default case of one neuron array to another
-                source.activations
-            }.let { activations ->
+            val sourceActivations = source.activations.let { activations ->
                 // Some update rules apply a rule to source activations before they are multiplied by weights
                 // If the target is a neuron collection we assume all neurons in the collection have the same update rule
                 (target as? NeuronCollection)?.neuronList?.first()

@@ -1,6 +1,6 @@
 /**
- * Helpers for the per-pixel quick-edit feature on neuron arrays, weight matrices, activation sequences, tensor
- * layers and convolution kernels.
+ * Helpers for the per-pixel quick-edit feature on neuron arrays, weight matrices, tensor layers and
+ * convolution kernels.
  *
  * Pixels behave like small selectable models inside their node: a plain click on one selects it (and the
  * node), shift-click extends the pixel selection, and a plain click on the node outside its pixels selects
@@ -12,7 +12,6 @@ package org.simbrain.network.gui
 
 import org.piccolo2d.PNode
 import org.piccolo2d.event.PInputEvent
-import org.simbrain.network.core.ActivationSequence
 import org.simbrain.network.core.ConvolutionConnector
 import org.simbrain.network.core.NetworkModel
 import org.simbrain.network.core.NeuronArray
@@ -240,16 +239,6 @@ sealed class PixelTarget {
         override fun write(value: Double) { wm.weights[row, col] = value }
         override fun bounds(): Pair<Double, Double> = -1.0 to 1.0
         override fun fireUpdated() { wm.events.updated.fire() }
-    }
-
-    data class SequencePixel(val seq: ActivationSequence, val row: Int, val col: Int) : PixelTarget() {
-        override val model get() = seq
-        override val isActivation get() = true
-        override val increment get() = seq.increment
-        override fun read(): Double = seq.activations[row, col]
-        override fun write(value: Double) { seq.activations[row, col] = value }
-        override fun bounds(): Pair<Double, Double> = seq.updateRule.graphicalBounds.let { it.start to it.endInclusive }
-        override fun fireUpdated() { seq.events.updated.fire() }
     }
 
     /** One activation of a tensor layer, addressed by its index in the layer's flat HWC array. */

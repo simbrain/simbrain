@@ -74,7 +74,7 @@ class ModelCreationTest {
         val panel = newPanel()
         val names = onSwing { panel.insertMenu.itemNames() }
         val expected = listOf(
-            "Add neuron collection...", "Add neuron array...", "Add tensor layer...", "Add classifier...", "Add activation sequence...",
+            "Add neuron collection...", "Add neuron array...", "Add tensor layer...", "Add classifier...",
             "Add language model...", "Add tiny language model..."
         )
         assertEquals(expected, names.filter { it in expected })
@@ -93,7 +93,6 @@ class ModelCreationTest {
                 "Add neuron array..." to KeyStroke.getKeyStroke(KeyEvent.VK_Y, 0),
                 "Add tensor layer..." to shift(KeyEvent.VK_T),
                 "Add classifier..." to null,
-                "Add activation sequence..." to null,
                 "Add language model..." to shift(KeyEvent.VK_L),
                 "Add tiny language model..." to shift(KeyEvent.VK_M)
             ),

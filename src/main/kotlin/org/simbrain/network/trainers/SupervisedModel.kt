@@ -50,51 +50,19 @@ class SupervisedModel(
         val testingInputs = testingData.inputs
         val testingTargets = testingData.targets
 
-        trainingSet = if (inputLayer is ActivationSequence) {
-            val inputSize = inputLayer.size * inputLayer.sequenceSize
-            val targetSize = if (outputLayer is ActivationSequence) {
-                outputLayer.size * outputLayer.sequenceSize
-            } else {
-                outputLayer.size
-            }
-            TrainingDataset(
-                // If the layer is an activation sequence, data are currently flattened
-                inputs = zeroMutableList(10, inputSize),
-                targets = zeroMutableList(10, targetSize),
-                inputSize = inputSize,
-                targetSize = targetSize
-            )
-        } else {
-            TrainingDataset(
-                inputs = trainingInputs.copyRows(),
-                targets = trainingTargets.copyRows(),
-                inputSize = inputLayer.size,
-                targetSize = outputLayer.size
-            )
-        }
+        trainingSet = TrainingDataset(
+            inputs = trainingInputs.copyRows(),
+            targets = trainingTargets.copyRows(),
+            inputSize = inputLayer.size,
+            targetSize = outputLayer.size
+        )
 
-        testingSet = if (inputLayer is ActivationSequence) {
-            val inputSize = inputLayer.size * inputLayer.sequenceSize
-            val targetSize = if (outputLayer is ActivationSequence) {
-                outputLayer.size * outputLayer.sequenceSize
-            } else {
-                outputLayer.size
-            }
-            TrainingDataset(
-                // If the layer is an activation sequence, data are currently flattened
-                inputs = zeroMutableList(10, inputSize),
-                targets = zeroMutableList(10, targetSize),
-                inputSize = inputSize,
-                targetSize = targetSize
-            )
-        } else {
-            TrainingDataset(
-                inputs = testingInputs,
-                targets = testingTargets,
-                inputSize = inputLayer.size,
-                targetSize = outputLayer.size
-            )
-        }
+        testingSet = TrainingDataset(
+            inputs = testingInputs,
+            targets = testingTargets,
+            inputSize = inputLayer.size,
+            targetSize = outputLayer.size
+        )
         
         (layers + weightMatrices).forEach {
             it.events.deleted.on(Dispatchers.Default) {

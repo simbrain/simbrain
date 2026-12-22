@@ -485,7 +485,6 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
             is Synapse -> createNode(model)
             is GapJunction -> createNode(model)
             is NeuronArray -> createNode(model)
-            is ActivationSequence -> createNode(model)
             is LanguageModel -> createNode(model)
             is TinyLanguageModel -> createNode(model)
             is NeuronCollection -> createNode(model)
@@ -542,8 +541,6 @@ class NetworkPanel(val networkComponent: NetworkComponent) : JPanel(), Coroutine
         awaitEndpointNodes(flattenConnector.source, flattenConnector.target)
         return addScreenElement { FlattenConnectorNode(this, flattenConnector) }
     }
-
-    suspend fun createNode(activationSequence: ActivationSequence) = addScreenElement { ActivationSequenceNode(this, activationSequence) }
 
     suspend fun createNode(languageModel: LanguageModel) = addScreenElement { LanguageModelNode(this, languageModel) }
 

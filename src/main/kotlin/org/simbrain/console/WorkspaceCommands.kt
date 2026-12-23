@@ -331,6 +331,7 @@ val workspaceCommands: CommandRegistry = commands {
         val histories = undoHistoriesOf(nodes)
         val changes = linkedMapOf<String, MutableList<PropertyChange>>()
         val setSomewhere = mutableSetOf<String>()
+        val unused = mutableListOf<Pair<PropertyChange, EditableProperty>>()
         var notKept = emptyList<String>()
         holding(histories.values.toList()) {
             try {
@@ -338,12 +339,15 @@ val workspaceCommands: CommandRegistry = commands {
                     val context = expressionContext(node, index++, nodes.size)
                     val made = changes.getOrPut(node.path.firstOrNull().orEmpty()) { mutableListOf() }
                     val obj = editableObject(node)
+                    val firstMade = made.size
                     parsed.options.forEach { (key, value) ->
                         if (findProperty(obj, key) != null) {
                             made += assign(obj, key, value, context, ::dependentState)
                             setSomewhere += key
                         }
                     }
+                    // Looked at once the whole line is applied, since a later option can be what enables an earlier one
+                    made.drop(firstMade).forEach { change -> change.disabledBy()?.let { unused += change to it } }
                 }
                 parsed.options.filterKeys { it !in setSomewhere }.entries.firstOrNull()?.let { (key, value) ->
                     checkAssignable(editableObject(nodes.first()), key, value)
@@ -358,6 +362,7 @@ val workspaceCommands: CommandRegistry = commands {
             "Set ${nodes.size} objects.".takeIf { nodes.size > 1 },
             "Skipped ${found.size - nodes.size} without ${parsed.options.keys.joinToString(" or ")}."
                 .takeIf { found.size > nodes.size },
+            unusedSettings(unused, nodes.size),
             "This is too much to keep for undo in ${notKept.joinToString(", ")}, so it can't be undone there."
                 .takeIf { notKept.isNotEmpty() }
         ).joinToString("\n")
@@ -1307,6 +1312,23 @@ private fun templateType(word: String): NetworkModelType? {
     return networkModelTypes.firstOrNull { it.typeName == wanted || normalized(it.label) == wanted }
 }
 
+/**
+ * What to say of settings that were set but are not used until something else is changed, or null if there are none.
+ *
+ * @param unused each change, with the property that disables what was set
+ * @param count how many objects were set
+ */
+private fun unusedSettings(unused: List<Pair<PropertyChange, EditableProperty>>, count: Int): String? =
+    unused.groupBy { (change, disabling) -> Triple(change.name, disabling.name, disabling.value) }.map { (key, found) ->
+        val (name, disablingName, disablingValue) = key
+        val remedy = "until $disablingName is set to ${disablingValue == false}."
+        if (count == 1) {
+            "Set $name to ${formatValue(found.first().first.newValue)}. Note that this will have no effect $remedy"
+        } else {
+            "Note that $name will have no effect on ${found.size} of these $remedy"
+        }
+    }.joinToString("\n").ifEmpty { null }
+
 private fun settableProperties(template: EditableObject) = editablePropertiesOf(template).filterNot { it.displayOnly }
 
 /** The settings of a template and their values, each as it would be typed. */
@@ -1323,7 +1345,8 @@ private val MODEL_OPTIONS = listOf("label", "in")
 
 /**
  * Apply to [template] the options that are settings of it, in the order given. Each is looked up as it is reached,
- * since an earlier option can change what a later one refers to, as layout=line does for layout.spacing.
+ * since an earlier option can change what a later one refers to, as layout=line does for layout.spacing. A setting
+ * that is given is enabled if it was not (see [enableSettings]).
  *
  * @param index the position, from 0, of the model the template is for among the [count] being added
  * @return the options that are not settings of the template
@@ -1336,10 +1359,34 @@ private fun applySettings(
 ): Map<String, String> {
     val others = linkedMapOf<String, String>()
     val context = ExpressionContext(index, count) { propertyValue(template, it) }
+    val changes = mutableListOf<PropertyChange>()
     for ((key, value) in options) {
-        if (findProperty(template, key) != null) assign(template, key, value, context) else others[key] = value
+        if (findProperty(template, key) == null) {
+            others[key] = value
+            continue
+        }
+        changes += assign(template, key, value, context)
+        checkMinimum(template, key)
     }
+    enableSettings(changes)
     return others
+}
+
+/** Enable what [changes] set, where another property disables it, unless that one was set by [changes] too. */
+private fun enableSettings(changes: List<PropertyChange>) {
+    for (change in changes) {
+        val disabling = change.disabledBy() ?: continue
+        if (changes.any { it.owner === change.owner && it.name == disabling.name }) continue
+        assign(change.owner, disabling.name, (disabling.value == false).toString())
+    }
+}
+
+/** Fail if the property of [template] that [key] names is below the least value its dialog allows. */
+private fun checkMinimum(template: EditableObject, key: String) {
+    val property = findProperty(template, key) ?: return
+    val minimum = property.minimum ?: return
+    val value = (property.value as? Number)?.toDouble() ?: return
+    if (value < minimum) fail("${property.name} must be at least ${formatValue(minimum)}.")
 }
 
 /**
@@ -1394,7 +1441,7 @@ private suspend fun CommandShell.addFromTemplate(type: NetworkModelType, argumen
             fail(e.message ?: "The ${type.label} could not be created.")
         }
         modelOptions.keys.firstOrNull { !hasOption(model, it) }?.let { fail("${type.typeName} has no setting $it. $settings") }
-        modelOptions.forEach { (key, value) -> assignOption(model, key, value, index, count) }
+        enableSettings(modelOptions.flatMap { (key, value) -> assignOption(model, key, value, index, count) })
         model
     }
     addModels(network, models, "Add ${type.label}" + if (count > 1) " ($count)" else "")
@@ -1411,15 +1458,14 @@ private fun hasOption(model: NetworkModel, key: String): Boolean = findProperty(
  *
  * @param index the position of the model, from 0, among the [count] being added
  */
-private fun assignOption(model: NetworkModel, key: String, value: String, index: Int, count: Int) {
+private fun assignOption(model: NetworkModel, key: String, value: String, index: Int, count: Int): List<PropertyChange> {
     if (model is NeuronCollection && findProperty(model, key) == null) {
         val neurons = model.neuronList
-        neurons.forEachIndexed { at, neuron ->
+        return neurons.mapIndexed { at, neuron ->
             assign(neuron, key, value, ExpressionContext(at, neurons.size) { propertyValue(neuron, it) })
         }
-    } else {
-        assign(model, key, value, ExpressionContext(index, count) { propertyValue(model, it) })
     }
+    return listOf(assign(model, key, value, ExpressionContext(index, count) { propertyValue(model, it) }))
 }
 
 /** Completion for a kind of model that starts from another: from= first, and once that is given, the settings. */
@@ -1484,7 +1530,7 @@ private suspend fun CommandShell.addFromSource(
         try {
             modelOptions.keys.firstOrNull { findProperty(model, it) == null }
                 ?.let { fail("${type.typeName} has no setting $it. $settings") }
-            modelOptions.forEach { (key, value) -> assign(model, key, value) }
+            enableSettings(modelOptions.map { (key, value) -> assign(model, key, value) })
         } catch (e: Exception) {
             models.asReversed().forEach { it.delete() }
             throw e
@@ -1543,7 +1589,7 @@ private fun countFrom(words: List<String>, otherwise: String? = null): Int {
         ?: fail("Count must be a positive whole number: $word" + if (otherwise == null) "" else ".$besides")
 }
 
-private fun layoutTypes() = typeOptions<Layout>(Layout.TYPE_LIST.filterIsInstance<Class<out Layout>>())
+private fun layoutTypes() = typeOptions(Layout.TYPE_LIST)
 
 private fun layoutFrom(word: String?): Layout {
     if (word == null) return GridLayout()
@@ -1557,7 +1603,10 @@ private suspend fun CommandShell.layOut(arguments: Arguments): String {
     if (arguments.words.size !in 1..2) fail("Usage: layout <path> [type] [key=value ...]")
     val path = arguments.words.first()
     val layout = layoutFrom(arguments.words.getOrNull(1))
-    applyLayoutSettings(layout, arguments.options)
+    val defaults = settingsOf(layout)
+    applySettings(layout, arguments.options).keys.firstOrNull()?.let {
+        fail("${layout.name} layout has no setting $it. Settings, with their defaults: $defaults")
+    }
     // Whatever has no neurons to arrange is skipped, so that a pattern like net1/* can be used
     val nodes = targets(path).filter { it.value is Neuron || it.value is NeuronCollection }
     if (nodes.isEmpty()) fail("Nothing to lay out in $path. Use neurons or neuron collections, as in net1/Neuron_*.")
@@ -1612,20 +1661,6 @@ private fun arrange(groups: List<LayoutGroup>, layout: Layout, history: UndoMana
     return neurons.size
 }
 
-/**
- * Set the settings given for a layout. Giving a number of columns turns off choosing it automatically, which would
- * otherwise override it, unless the line sets that too.
- */
-private fun applyLayoutSettings(layout: Layout, options: Map<String, String>) {
-    val defaults = settingsOf(layout)
-    val unknown = applySettings(layout, options)
-    unknown.keys.firstOrNull()?.let { fail("${layout.name} layout has no setting $it. Settings, with their defaults: $defaults") }
-    val given = options.keys.mapNotNull { findProperty(layout, it)?.name }
-    if ("numColumns" !in given) return
-    if ((findProperty(layout, "numColumns")?.value as Int) < 1) fail("numColumns must be at least 1.")
-    if ("autoColumns" !in given) assign(layout, "autoColumns", "false")
-}
-
 private suspend fun CommandShell.addNeurons(arguments: Arguments): String {
     val options = arguments.options.toMutableMap()
     val network = targetNetwork(options.remove("in"))
@@ -1634,7 +1669,7 @@ private suspend fun CommandShell.addNeurons(arguments: Arguments): String {
     val neurons = List(count) { index ->
         Neuron().apply {
             val context = ExpressionContext(index, count) { propertyValue(this, it) }
-            options.forEach { (key, value) -> assign(this, key, value, context) }
+            enableSettings(options.map { (key, value) -> assign(this, key, value, context) })
         }
     }
     addModels(network, neurons, "Add ${neurons.size} neuron(s)")
@@ -1658,9 +1693,9 @@ private fun CommandShell.addComponent(type: String, arguments: Arguments): Strin
         val component = workspace.componentFactory.newWorkspaceComponent(factoryName)
         component.name = name
         val target = (component as? NetworkComponent)?.network ?: component
-        arguments.options.forEach { (key, value) ->
+        enableSettings(arguments.options.map { (key, value) ->
             assign(target, key, value, ExpressionContext(index, count) { propertyValue(target, it) })
-        }
+        })
         workspace.addWorkspaceComponent(component)
         component.name
     }

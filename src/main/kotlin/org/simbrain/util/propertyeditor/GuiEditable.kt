@@ -148,21 +148,20 @@ class GuiEditable<O : EditableObject, T>(
         }
     }
 
+    /**
+     * The property that disables this one, through [conditionallyEnabledBy] or [conditionallyDisabledBy], or null if
+     * this one is enabled.
+     *
+     * @param valueOf the current value of a property, which an editor may hold in a widget and not yet in the object
+     */
+    fun disabledBy(valueOf: (KMutableProperty1<O, Boolean>) -> Boolean): KMutableProperty1<O, Boolean>? =
+        conditionallyEnabledBy?.takeIf { !valueOf(it) } ?: conditionallyDisabledBy?.takeIf { valueOf(it) }
+
     fun update(context: UpdateFunctionContext<O, T>) {
         with(context) {
-            // conditionallyEnabledBy: enable when true
-            if (conditionallyEnabledBy?.isWidget() == false) {
-                enableWidget(conditionallyEnabledBy.getter.call(baseObject))
-            }
-            if (updateEventProperty == conditionallyEnabledBy) {
-                enableWidget(widgetValue(conditionallyEnabledBy))
-            }
-            // conditionallyDisabledBy: disable when true (inverse of enabled)
-            if (conditionallyDisabledBy?.isWidget() == false) {
-                enableWidget(!conditionallyDisabledBy.getter.call(baseObject))
-            }
-            if (updateEventProperty == conditionallyDisabledBy) {
-                enableWidget(!widgetValue(conditionallyDisabledBy))
+            val conditions = listOfNotNull(conditionallyEnabledBy, conditionallyDisabledBy)
+            if (conditions.any { !it.isWidget() || updateEventProperty == it }) {
+                enableWidget(disabledBy { if (it.isWidget()) widgetValue(it) else it.getter.call(baseObject) } == null)
             }
             // conditionallyVisibleBy: show when true
             if (conditionallyVisibleBy?.isWidget() == false) {

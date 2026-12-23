@@ -474,7 +474,7 @@ class NeuronCollection : Layer, CopyableObject {
         layout.layoutNeurons(neuronList)
     }
 
-    fun applyLayout(initialPosition: Point2D?) {
+    fun applyLayout(initialPosition: Point2D) {
         layout.setInitialLocation(initialPosition)
         layout.layoutNeurons(neuronList)
     }

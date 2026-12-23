@@ -36,6 +36,7 @@ class EditableProperty(
     val order: Int,
     val displayOnly: Boolean,
     val useLegacySetter: Boolean,
+    val minimum: Double?,
     val value: Any?
 ) {
     val name: String get() = property.name
@@ -66,10 +67,12 @@ private fun editableProperty(obj: Any, property: KProperty1<Any, *>): EditablePr
     val value = property.get(obj)
     when {
         delegate != null -> EditableProperty(
-            obj, property, delegate.label, delegate.order, delegate.displayOnly, delegate.useLegacySetter, value
+            obj, property, delegate.label, delegate.order, delegate.displayOnly, delegate.useLegacySetter,
+            (delegate.min as? Number)?.toDouble(), value
         )
         else -> EditableProperty(
-            obj, property, annotation!!.label, annotation.order, annotation.displayOnly, annotation.useLegacySetter, value
+            obj, property, annotation!!.label, annotation.order, annotation.displayOnly, annotation.useLegacySetter,
+            annotation.minimumValue.takeUnless { it.isNaN() }, value
         )
     }
 }.getOrNull()
@@ -174,13 +177,29 @@ fun assign(
  * @param restoreDependents puts back what setting the property changed besides the property, if anything
  */
 class PropertyChange(
-    private val owner: Any,
+    val owner: Any,
     private val property: KMutableProperty1<Any, Any?>,
     private val useLegacySetter: Boolean,
     private val before: Any?,
     private val after: Any?,
     private val restoreDependents: (() -> Unit)? = null
 ) {
+
+    val name: String get() = property.name
+
+    val newValue: Any? get() = after
+
+    /** The editable property that now disables the one that was set, as it would in a dialog, or null if none does. */
+    @Suppress("UNCHECKED_CAST")
+    fun disabledBy(): EditableProperty? {
+        property.isAccessible = true
+        val parameter = property.getDelegate(owner) as? GuiEditable<EditableObject, Any?> ?: return null
+        val disabling = parameter.disabledBy {
+            it.isAccessible = true
+            it.get(owner as EditableObject)
+        }
+        return disabling?.let { findProperty(owner, it.name) }
+    }
 
     fun undo() {
         write(before)

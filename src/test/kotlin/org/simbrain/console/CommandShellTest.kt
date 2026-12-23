@@ -26,6 +26,7 @@ import org.simbrain.network.smile.SimbrainClassifier
 import org.simbrain.network.smile.classifiers.KNNClassifier
 import org.simbrain.network.smile.classifiers.SVMClassifier
 import org.simbrain.network.subnetworks.BackpropNetwork
+import org.simbrain.network.subnetworks.CompetitiveNetwork
 import org.simbrain.network.subnetworks.ConvolutionalNeuralNetwork
 import org.simbrain.network.subnetworks.FeedForward
 import org.simbrain.network.subnetworks.Hopfield
@@ -1224,6 +1225,46 @@ class CommandShellTest {
         assertTrue(shell.run("layout net1/Neuron_* circle").startsWith("Unknown value for layout: circle."))
         assertTrue(shell.run("layout net1/Synapse_1").startsWith("Nothing to lay out in net1/Synapse_1."))
         assertEquals(before, shell.network().getModels<Neuron>().map { it.location })
+    }
+
+    @Test
+    fun `layout leaves the number of columns automatic when the line says to`() {
+        val shell = CommandShell(Workspace())
+        shell.run("add network net1")
+        shell.run("add neurons 4")
+        shell.run("layout net1/Neuron_* autoColumns=true numColumns=4")
+        assertEquals(2, shell.network().getModels<Neuron>().map { it.x }.distinct().size)
+    }
+
+    @Test
+    fun `a number of columns given to add is used`() {
+        val shell = shellWithNetwork()
+        for (layout in listOf("grid", "HexagonalGrid")) {
+            shell.run("add hopfield numNeurons=10 layout=$layout layout.numColumns=5")
+            val neurons = shell.network().allModels.filterIsInstance<Hopfield>().last().neuronGroup.neuronList
+            assertEquals(2, neurons.map { it.y }.distinct().size, layout)
+        }
+        assertEquals("numColumns must be at least 1.", shell.run("add hopfield layout.numColumns=0"))
+        assertEquals(2, shell.network().allModels.filterIsInstance<Hopfield>().size)
+    }
+
+    @Test
+    fun `add enables a setting that is given and set only says that it is not enabled`() {
+        val shell = shellWithNetwork()
+        shell.run("add competitive leakyLearningRate=0.1")
+        shell.run("add competitive")
+        val (enabled, disabled) = shell.network().allModels.filterIsInstance<CompetitiveNetwork>()
+        assertTrue(enabled.useLeakyLearning)
+
+        assertEquals(
+            "Set leakyLearningRate to 0.2. Note that this will have no effect until useLeakyLearning is set to true.",
+            shell.run("set net1/${disabled.id} leakyLearningRate=0.2")
+        )
+        assertEquals(0.2, disabled.leakyLearningRate)
+        assertFalse(disabled.useLeakyLearning)
+
+        assertEquals("", shell.run("set net1/${disabled.id} leakyLearningRate=0.3 useLeakyLearning=true"))
+        assertTrue(disabled.useLeakyLearning)
     }
 
     @Test
